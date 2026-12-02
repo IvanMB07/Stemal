@@ -10,7 +10,7 @@ def test_prompt_is_strict_spelling_only_and_spanish():
 
 
 def test_boundary_whitespace_is_preserved():
-    text = "  hola mundo  \\n"
+    text = "  hola mundo  \n"
     leading = text[: len(text) - len(text.lstrip())]
     trailing = text[len(text.rstrip()) :]
-    assert leading + "Hola mundo" + trailing == "  Hola mundo  \\n"
+    assert leading + "Hola mundo" + trailing == "  Hola mundo  \n"
