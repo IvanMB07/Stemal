@@ -29,9 +29,8 @@ def test_preserves_crlf_and_tabs():
     original="\tHola\r\nMundo"
     assert validate_correction(original,"\tHola\r\nMundo") == original
 
-def test_rejects_lost_crlf():
-    with pytest.raises(CorrectionError,match="líneas"):
-        validate_correction("Hola\r\nMundo","Hola\nMundo")
+def test_preserves_original_crlf_when_model_returns_lf():
+    assert validate_correction("Hola\r\nMundo", "Hola\nMundo") == "Hola\r\nMundo"
 
 def test_model_added_protected_token_is_rejected():
     with pytest.raises(CorrectionError,match="marcadores"):
