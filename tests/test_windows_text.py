@@ -192,3 +192,49 @@ def test_terminal_copy_chord_releases_alt_but_preserves_shift_copy(monkeypatch):
     assert sent[1].union.ki.wVk == wt.VK_CONTROL
     assert sent[2].union.ki.wVk == wt.VK_SHIFT
     assert sent[3].union.ki.wVk == wt.VK_C
+
+
+def test_uia_selection_mismatch_uses_verified_clipboard_fallback(monkeypatch):
+    from stemal import windows_text as wt
+
+    calls = []
+    monkeypatch.setattr(wt, "_com_initialize", lambda: (None, False))
+    monkeypatch.setattr(wt, "_com_uninitialize", lambda state: None)
+    monkeypatch.setattr(wt, "_selection_is_unchanged", lambda hwnd, original: False)
+    monkeypatch.setattr(
+        wt, "_copy_selection_via_clipboard",
+        lambda hwnd, expected: calls.append(("verify", hwnd, expected)),
+    )
+    monkeypatch.setattr(
+        wt, "_paste_clipboard_text",
+        lambda text: calls.append(("paste", text)),
+    )
+
+    result = wt.replace_selection("selected", "corrected", 123, "uia")
+
+    assert result == "clipboard_capture_and_paste_fallback"
+    assert calls == [
+        ("verify", 123, "selected"),
+        ("paste", "corrected"),
+    ]
+
+
+def test_uia_selection_mismatch_does_not_paste_if_clipboard_verification_fails(monkeypatch):
+    import pytest
+    from stemal import windows_text as wt
+
+    pasted = []
+    monkeypatch.setattr(wt, "_com_initialize", lambda: (None, False))
+    monkeypatch.setattr(wt, "_com_uninitialize", lambda state: None)
+
+    def reject_selection(hwnd, expected):
+        raise RuntimeError("La selección ha cambiado; no se modificará el texto.")
+
+    monkeypatch.setattr(wt, "_selection_is_unchanged", lambda hwnd, original: False)
+    monkeypatch.setattr(wt, "_copy_selection_via_clipboard", reject_selection)
+    monkeypatch.setattr(wt, "_paste_clipboard_text", pasted.append)
+
+    with pytest.raises(RuntimeError, match="selección ha cambiado"):
+        wt.replace_selection("selected", "corrected", 123, "uia")
+
+    assert pasted == []
