@@ -88,7 +88,7 @@ class StemalApp:
     def _apply_startup(self):
         try:
             import winreg
-            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, winreg.KEY_SET_VALUE)
+            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE)
             if self.settings.start_with_windows:
                 runner = Path(__file__).resolve().parent.parent / "run_stemal.py"
                 command = build_startup_command(sys.executable, str(runner), getattr(sys, "frozen", False))
