@@ -103,6 +103,6 @@ def replace_selection(original, corrected, original_hwnd):
         try:
             _send_unicode(corrected); return "direct"
         except DirectInputUnavailable:
-            if not _selection_is_unchanged(original_control,original): raise RuntimeError("La selección ha cambiado; no se ha utilizado el portapapeles.")
+            if not _selection_is_unchanged(original_hwnd,original): raise RuntimeError("La selección ha cambiado; no se ha utilizado el portapapeles.")
             _clipboard_paste_fallback(corrected); return "clipboard_fallback"
     finally: _com_uninitialize(state)
