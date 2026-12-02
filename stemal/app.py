@@ -3,7 +3,9 @@ import os
 import sys
 import threading
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtGui import QAction, QIcon, QKeySequence
+from PySide6.QtGui import QAction, QIcon, QKeySequence, QPixmap
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QDialog, QVBoxLayout, QLabel, QKeySequenceEdit, QLineEdit, QPushButton, QCheckBox, QFileDialog, QStyle, QMessageBox
 from pathlib import Path
 from .config import load_settings, save_settings, build_startup_command
@@ -65,7 +67,23 @@ class StemalApp:
         self.bridge = Bridge()
         self.bridge.error.connect(self.show_error)
         icon_path = Path(__file__).resolve().parent / "assets" / "stemal.svg"
-        icon = QIcon(str(icon_path)) if icon_path.is_file() else app.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
+        icon = app.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
+        if icon_path.is_file():
+            renderer = QSvgRenderer(str(icon_path))
+            if renderer.isValid():
+                pixmap = QPixmap(renderer.defaultSize())
+                pixmap.fill(Qt.GlobalColor.transparent)
+                renderer.render(pixmap)
+                rendered_icon = QIcon(pixmap)
+                if not rendered_icon.isNull():
+                    icon = rendered_icon
+                    log_event("TRAY_ICON_LOADED", "source=svg_renderer")
+                else:
+                    log_event("TRAY_ICON_LOAD_FAILED", "rendered QPixmap produced a null QIcon")
+            else:
+                log_event("TRAY_ICON_LOAD_FAILED", f"invalid SVG: {icon_path}")
+        else:
+            log_event("TRAY_ICON_LOAD_FAILED", f"missing SVG: {icon_path}")
         app.setWindowIcon(icon)
         self.tray = QSystemTrayIcon(icon, app)
         menu = QMenu()
