@@ -11,7 +11,9 @@ def test_whitespace_only_input_is_preserved_even_if_model_output_is_empty(value)
 def test_prompt_is_spanish_and_spelling_only():
     assert "ORTOGRAFÍA" in SYSTEM_PROMPT
     assert "No reescribas" in SYSTEM_PROMPT
-    assert "Si no detectas errores" in SYSTEM_PROMPT
+    assert "Si no hay errores claros" in SYSTEM_PROMPT
+    assert "No corrijas gramática" in SYSTEM_PROMPT
+    assert "No conviertas «habían muchas personas» en «había muchas personas»" in SYSTEM_PROMPT
 
 
 def test_boundary_whitespace_is_preserved():
@@ -23,9 +25,15 @@ def test_line_structure_change_is_rejected():
         validate_correction("uno\ndos", "uno dos")
 
 
-def test_tab_structure_change_is_rejected():
-    with pytest.raises(CorrectionError, match="tabulaciones"):
-        validate_correction("uno\tdos", "uno dos")
+def test_tab_is_preserved_when_model_returns_spaces():
+    assert validate_correction("uno\tdos", "uno dos") == "uno\tdos"
+
+
+def test_spelling_fix_survives_whitespace_formatting_change():
+    assert validate_correction(
+        "Primera linea\tSegunda linea dificil.",
+        "Primera línea Segunda línea difícil.",
+    ) == "Primera línea\tSegunda línea difícil."
 
 
 def test_word_insertion_or_deletion_is_reverted_locally():
