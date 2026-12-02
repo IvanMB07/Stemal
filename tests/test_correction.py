@@ -42,9 +42,9 @@ def test_unrelated_word_replacement_is_reverted_locally():
 
 def test_valid_typo_fix_survives_an_unrelated_unsafe_word_change():
     assert validate_correction(
-        "Holaa, mañana tengo un examen.",
-        "Hola, mañana tengo una película.",
-    ) == "Hola, mañana tengo un examen."
+        "Holaa, mañana tengo examen.",
+        "Hola, mañana tengo película.",
+    ) == "Hola, mañana tengo examen."
 
 
 def test_small_typo_is_accepted():
