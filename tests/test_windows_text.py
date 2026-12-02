@@ -159,3 +159,36 @@ def test_capture_uses_clipboard_fallback_when_uia_has_no_text_pattern(monkeypatc
     monkeypatch.setattr(wt, "_copy_selection_via_clipboard", lambda hwnd: "selection from clipboard")
 
     assert wt.capture_selection() == (456, "selection from clipboard", "clipboard")
+
+
+def test_copy_chord_releases_hotkey_alt_before_ctrl_c(monkeypatch):
+    from stemal import windows_text as wt
+
+    sent = []
+    monkeypatch.setattr(wt.time, "monotonic", iter([0.0, 1.0]).__next__)
+    monkeypatch.setattr(wt, "_key_is_down", lambda key: key == wt.VK_MENU)
+    monkeypatch.setattr(wt, "_send_inputs", lambda events: sent.extend(events) or len(events))
+
+    wt._send_copy_chord(terminal=False)
+
+    assert sent[0].union.ki.wVk == wt.VK_MENU
+    assert sent[0].union.ki.dwFlags == wt.KEYEVENTF_KEYUP
+    assert sent[1].union.ki.wVk == wt.VK_CONTROL
+    assert sent[2].union.ki.wVk == wt.VK_C
+
+
+def test_terminal_copy_chord_releases_alt_but_preserves_shift_copy(monkeypatch):
+    from stemal import windows_text as wt
+
+    sent = []
+    monkeypatch.setattr(wt.time, "monotonic", iter([0.0, 1.0]).__next__)
+    monkeypatch.setattr(wt, "_key_is_down", lambda key: key == wt.VK_MENU)
+    monkeypatch.setattr(wt, "_send_inputs", lambda events: sent.extend(events) or len(events))
+
+    wt._send_copy_chord(terminal=True)
+
+    assert sent[0].union.ki.wVk == wt.VK_MENU
+    assert sent[0].union.ki.dwFlags == wt.KEYEVENTF_KEYUP
+    assert sent[1].union.ki.wVk == wt.VK_CONTROL
+    assert sent[2].union.ki.wVk == wt.VK_SHIFT
+    assert sent[3].union.ki.wVk == wt.VK_C
