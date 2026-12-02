@@ -43,3 +43,10 @@ def test_inline_code_is_protected():
     masked, protected = _mask_protected(source)
     assert len(protected) == 1
     assert _restore_protected(masked, protected) == source
+
+
+def test_inline_code_is_protected():
+    source = "antes " + chr(96) + "variable = 1" + chr(96) + " después"
+    masked, protected = _mask_protected(source)
+    assert len(protected) == 1
+    assert _restore_protected(masked, protected) == source
