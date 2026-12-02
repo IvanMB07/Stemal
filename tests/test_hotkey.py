@@ -4,6 +4,18 @@ import threading
 from stemal.hotkey import GlobalHotkey, WM_HOTKEY
 
 
+class FakeWinFunction:
+    """Callable Win32 API double that supports ctypes function attributes."""
+
+    def __init__(self, callback):
+        self.callback = callback
+        self.argtypes = None
+        self.restype = None
+
+    def __call__(self, *args):
+        return self.callback(*args)
+
+
 class FakeUser32:
     def __init__(self, registered=True, messages=None):
         self.registered = registered
@@ -11,14 +23,21 @@ class FakeUser32:
         self.register_args = None
         self.unregistered = False
 
-    def PeekMessageW(self, *args):
+        # ctypes.WinDLL exposes function objects with writable argtypes/restype.
+        # Model that interface rather than using bound Python methods directly.
+        self.PeekMessageW = FakeWinFunction(self._peek_message)
+        self.RegisterHotKey = FakeWinFunction(self._register_hotkey)
+        self.GetMessageW = FakeWinFunction(self._get_message)
+        self.UnregisterHotKey = FakeWinFunction(self._unregister_hotkey)
+
+    def _peek_message(self, *args):
         return 0
 
-    def RegisterHotKey(self, *args):
+    def _register_hotkey(self, *args):
         self.register_args = args
         return int(self.registered)
 
-    def GetMessageW(self, msg_ptr, *args):
+    def _get_message(self, msg_ptr, *args):
         if not self.messages:
             return 0
         message, wparam = self.messages.pop(0)
@@ -26,7 +45,7 @@ class FakeUser32:
         msg_ptr._obj.wParam = wparam
         return 1
 
-    def UnregisterHotKey(self, *args):
+    def _unregister_hotkey(self, *args):
         self.unregistered = True
         return 1
 
@@ -45,6 +64,7 @@ def test_hotkey_registers_and_dispatches_callback(monkeypatch):
     assert hotkey.ready.is_set()
     assert hotkey.error is None
     assert calls == ["called"]
+    assert user32.register_args is not None
     assert user32.unregistered is True
 
 
@@ -61,10 +81,12 @@ def test_hotkey_callback_exception_does_not_kill_message_loop(monkeypatch):
     user32 = FakeUser32(messages=[(WM_HOTKEY, 1), (WM_HOTKEY, 1)])
     fake_win_dll(monkeypatch, user32)
     calls = []
+
     def callback():
         calls.append(1)
         if len(calls) == 1:
             raise RuntimeError("expected")
+
     hotkey = GlobalHotkey(callback)
     hotkey._run()
     assert len(calls) == 2
@@ -73,8 +95,22 @@ def test_hotkey_callback_exception_does_not_kill_message_loop(monkeypatch):
 
 def test_start_surfaces_thread_registration_error(monkeypatch):
     hotkey = GlobalHotkey(lambda: None)
-    hotkey._run = lambda: (setattr(hotkey, "error", RuntimeError("registration failed")), hotkey.ready.set())
-    monkeypatch.setattr(threading, "Thread", lambda **kwargs: type("T", (), {"start": lambda self: kwargs["target"](), "is_alive": lambda self: False})())
+    hotkey._run = lambda: (
+        setattr(hotkey, "error", RuntimeError("registration failed")),
+        hotkey.ready.set(),
+    )
+    monkeypatch.setattr(
+        threading,
+        "Thread",
+        lambda **kwargs: type(
+            "T",
+            (),
+            {
+                "start": lambda self: kwargs["target"](),
+                "is_alive": lambda self: False,
+            },
+        )(),
+    )
     try:
         hotkey.start()
     except RuntimeError as exc:
