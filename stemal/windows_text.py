@@ -372,10 +372,21 @@ def replace_selection(original, corrected, original_hwnd, capture_method="uia"):
         _paste_clipboard_text(corrected)
         return "clipboard_capture_and_paste"
 
+    # UIA selection identity is not consistently exposed by Chromium/Electron
+    # controls. If the direct path cannot verify the same selection, re-copy it
+    # and compare the exact text before using the explicitly permitted paste fallback.
     state = _com_initialize()
     try:
-        if not _selection_is_unchanged(original_hwnd, original):
-            raise RuntimeError("La ventana o selección ha cambiado; no se ha modificado el texto.")
+        try:
+            unchanged = _selection_is_unchanged(original_hwnd, original)
+        except Exception:
+            unchanged = False
+
+        if not unchanged:
+            _copy_selection_via_clipboard(original_hwnd, expected=original)
+            _paste_clipboard_text(corrected)
+            return "clipboard_capture_and_paste_fallback"
+
         auto = _uia()
         current = auto.GetFocusedControl()
         _get_text_pattern(current, auto).GetSelection()[0].Select()
