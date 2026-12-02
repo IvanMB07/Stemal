@@ -3,7 +3,7 @@ import os
 import sys
 import threading
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtGui import QAction, QIcon, QKeySequence, QPixmap
+from PySide6.QtGui import QAction, QIcon, QKeySequence, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QDialog, QVBoxLayout, QLabel, QKeySequenceEdit, QLineEdit, QPushButton, QCheckBox, QFileDialog, QStyle, QMessageBox
@@ -73,7 +73,9 @@ class StemalApp:
             if renderer.isValid():
                 pixmap = QPixmap(renderer.defaultSize())
                 pixmap.fill(Qt.GlobalColor.transparent)
-                renderer.render(pixmap)
+                painter = QPainter(pixmap)
+                renderer.render(painter)
+                painter.end()
                 rendered_icon = QIcon(pixmap)
                 if not rendered_icon.isNull():
                     icon = rendered_icon
