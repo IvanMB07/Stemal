@@ -149,7 +149,7 @@ def validate_correction(original: str, candidate: str) -> str:
         raise CorrectionError("El modelo ha devuelto una respuesta vacía.")
 
     _, candidate_body, _ = _boundary(candidate)
-    if body.count("\\n") != candidate_body.count("\\n") or body.count("\\r") != candidate_body.count("\\r"):
+    if body.count("\n") != candidate_body.count("\n") or body.count("\r") != candidate_body.count("\r"):
         raise CorrectionError("La respuesta altera la estructura de líneas.")
     if body.count("\\t") != candidate_body.count("\\t"):
         raise CorrectionError("La respuesta altera las tabulaciones.")
@@ -189,7 +189,7 @@ class LocalCorrector:
             raise CorrectionError("El modelo ha devuelto una respuesta vacía.")
         output = content.strip()
         if output.startswith("CONTENT_BEGIN") and output.endswith("CONTENT_END"):
-            output = output[len("CONTENT_BEGIN"): -len("CONTENT_END")].strip("\\r\\n")
+            output = output[len("CONTENT_BEGIN"): -len("CONTENT_END")].strip("\r\n")
         return output
 
     def correct(self, text: str) -> str:
