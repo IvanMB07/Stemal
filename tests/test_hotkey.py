@@ -31,7 +31,7 @@ def test_rejects_invalid_hotkeys(value):
         (0x41, "ctrl_alt", "ctrl+alt+a"),
         (0x42, "ctrl_alt", "ctrl+alt+b"),
         (0x41, "ctrl_shift", "ctrl+shift+a"),
-        (0x43, "alt_only", None),
+        (0x43, "alt_only", "alt+c"),
     ],
 )
 def test_qt_event_hotkey_capture(key, modifiers, expected):
