@@ -83,6 +83,11 @@ def _com_uninitialize(state):
         ole32.CoUninitialize()
 
 
+def _get_text_pattern(control, auto):
+    """Return TextPattern through uiautomation's generic pattern API."""
+    return control.GetPattern(auto.PatternId.TextPattern)
+
+
 def capture_selection():
     state = _com_initialize()
     try:
@@ -90,7 +95,7 @@ def capture_selection():
         control = auto.GetFocusedControl()
         if control is None:
             raise RuntimeError("No se ha encontrado un control enfocado.")
-        pattern = control.GetTextPattern()
+        pattern = _get_text_pattern(control, auto)
         if pattern is None:
             raise RuntimeError("Esta aplicación no permite acceder a la selección mediante accesibilidad.")
         ranges = pattern.GetSelection()
@@ -173,7 +178,7 @@ def _selection_is_unchanged(original_hwnd, original):
     current = auto.GetFocusedControl()
     if current is None or current.NativeWindowHandle != original_hwnd:
         return False
-    pattern = current.GetTextPattern()
+    pattern = _get_text_pattern(current, auto)
     ranges = pattern.GetSelection() if pattern else []
     return bool(ranges and len(ranges) == 1 and ranges[0].GetText(-1) == original)
 
@@ -185,8 +190,9 @@ def replace_selection(original, corrected, original_hwnd):
     try:
         if not _selection_is_unchanged(original_hwnd, original):
             raise RuntimeError("La ventana o selección ha cambiado; no se ha modificado el texto.")
-        current = _uia().GetFocusedControl()
-        current.GetTextPattern().GetSelection()[0].Select()
+        auto = _uia()
+        current = auto.GetFocusedControl()
+        _get_text_pattern(current, auto).GetSelection()[0].Select()
         time.sleep(0.025)
         try:
             _send_unicode(corrected)
