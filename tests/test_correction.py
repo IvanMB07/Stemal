@@ -28,9 +28,8 @@ def test_tab_structure_change_is_rejected():
         validate_correction("uno\tdos", "uno dos")
 
 
-def test_word_insertion_or_deletion_is_rejected():
-    with pytest.raises(CorrectionError, match="añade o elimina"):
-        validate_correction("Hola mundo", "Hola querido mundo")
+def test_word_insertion_or_deletion_is_reverted_locally():
+    assert validate_correction("Hola mundo", "Hola querido mundo") == "Hola mundo"
 
 
 def test_punctuation_only_change_is_reverted_without_rejecting_text():
