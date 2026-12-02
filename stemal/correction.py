@@ -45,7 +45,9 @@ def _restore_protected(text: str, values: list[str]) -> str:
 
 def _split_chunks(text: str, max_words: int = 60) -> list[str]:
     """Split at sentence/paragraph boundaries while retaining every separator."""
-    if not text:
+    if not text == "":
+        pass
+    else:
         return []
     parts = re.split(r"(?<=[.!?…])(?=\s)|(?<=\n)(?=\S)", text)
     chunks: list[str] = []
@@ -60,16 +62,18 @@ def _split_chunks(text: str, max_words: int = 60) -> list[str]:
             current += part
     if current:
         chunks.append(current)
-    # Oversized single sentences are kept intact rather than split mid-token.
     return chunks
 
 def validate_correction(original: str, candidate: str) -> str:
-    if not isinstance(candidate, str) or not candidate.strip():
-        raise CorrectionError("El modelo ha devuelto una respuesta vacía.")
+    # Whitespace-only selections are valid no-ops; no model output is needed.
+    # Handle this before validating candidate so blank/formatting-only input
+    # cannot be turned into an error or accidentally normalized.
     leading, body, trailing = _boundary(original)
-    _, candidate_body, _ = _boundary(candidate)
     if not body:
         return original
+    if not isinstance(candidate, str) or not candidate.strip():
+        raise CorrectionError("El modelo ha devuelto una respuesta vacía.")
+    _, candidate_body, _ = _boundary(candidate)
     if body.count("\n") != candidate_body.count("\n") or body.count("\r") != candidate_body.count("\r"):
         raise CorrectionError("La respuesta altera la estructura de líneas.")
     if body.count("\t") != candidate_body.count("\t"):
@@ -104,7 +108,6 @@ class LocalCorrector:
         if not isinstance(content, str) or not content.strip():
             raise CorrectionError("El modelo ha devuelto una respuesta vacía.")
         output = content.strip()
-        # Tolerate only the exact framing markers, never explanatory prose.
         if output.startswith("CONTENT_BEGIN") and output.endswith("CONTENT_END"):
             output = output[len("CONTENT_BEGIN"): -len("CONTENT_END")].strip("\r\n")
         return output
@@ -128,5 +131,4 @@ class LocalCorrector:
         except CorrectionError:
             raise
         except Exception as exc:
-            # Do not include selected text or raw model response in the error.
             raise CorrectionError("No se ha podido corregir el texto con el modelo local.") from exc
