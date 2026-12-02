@@ -4,7 +4,7 @@ Updated: 2026-12-02
 
 ## Implemented in develop
 - Windows tray application, fixed Ctrl+Alt+A hotkey, GGUF path configuration and lazy local llama.cpp model loading.
-- UI Automation selection capture; direct Unicode SendInput insertion using UTF-16 code units.
+- UI Automation selection capture; stable native window handle retained across COM apartment teardown; direct Unicode SendInput insertion using UTF-16 code units.
 - Guarded clipboard insertion fallback only when SendInput reports zero events sent; previous plain-text clipboard content is restored best-effort. No retry after partial insertion.
 - Stet-inspired correction flow: protected inline content (URLs, emails, paths and code), sentence-oriented chunking, Spanish-only prompt, output-structure checks and conservative rewrite rejection.
 - The Stet English typo dictionary is intentionally not reused for Spanish.
