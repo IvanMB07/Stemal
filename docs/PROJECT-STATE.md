@@ -9,7 +9,7 @@ Updated: 2026-12-02
 - Stet-inspired correction flow: protected inline content (URLs, emails, paths and code), sentence-oriented chunking, Spanish-only prompt, output-structure checks and conservative rewrite rejection.
 - The Stet English typo dictionary is intentionally not reused for Spanish.
 - Pytest coverage includes configuration, correction validation, model adapter, protected content, chunking, Win32 INPUT layout and fallback decision paths.
-- Windows Actions workflow runs tests with pytest-cov and packages a PyInstaller artifact.
+- Windows Actions workflow is configured to run pytest-cov and package a PyInstaller artifact when GitHub Actions executes it.
 
 ## Not yet verified
 - No successful Windows Actions run/build artifact has been confirmed from the available GitHub Actions results.
