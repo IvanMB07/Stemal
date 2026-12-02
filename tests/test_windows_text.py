@@ -67,10 +67,10 @@ def test_selection_identity_requires_same_window_and_exact_text(monkeypatch):
         TextPattern = 10014
 
     class Automation:
-        PatternId = PatternId
-
         def GetFocusedControl(self):
             return Control()
+
+    Automation.PatternId = PatternId
 
     monkeypatch.setattr(wt, "_uia", lambda: Automation())
     assert wt._selection_is_unchanged(123, "selected") is True
