@@ -1,4 +1,4 @@
-"""Direct Windows UI Automation selection access; deliberately no clipboard path."""
+"""Windows UI Automation capture with direct Unicode insertion and guarded clipboard fallback."""
 from __future__ import annotations
 import ctypes
 import time
@@ -7,58 +7,102 @@ from ctypes import wintypes
 INPUT_KEYBOARD = 1
 KEYEVENTF_UNICODE = 0x0004
 KEYEVENTF_KEYUP = 0x0002
+VK_CONTROL, VK_V = 0x11, 0x56
+ULONG_PTR = ctypes.c_size_t
 class KEYBDINPUT(ctypes.Structure):
-    _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong))]
+    _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
 class INPUT_UNION(ctypes.Union):
     _fields_ = [("ki", KEYBDINPUT)]
 class INPUT(ctypes.Structure):
     _fields_ = [("type", wintypes.DWORD), ("union", INPUT_UNION)]
+class DirectInputUnavailable(RuntimeError): pass
 
 def _uia():
     try:
         import uiautomation as auto
     except ImportError as exc:
-        raise RuntimeError("No está disponible el componente Windows UI Automation.") from exc
+        raise RuntimeError("No está disponible Windows UI Automation.") from exc
     return auto
 
+def _com_initialize():
+    ole32=ctypes.OleDLL("ole32")
+    ole32.CoInitializeEx.argtypes=(ctypes.c_void_p, wintypes.DWORD)
+    ole32.CoInitializeEx.restype=wintypes.HRESULT
+    hr=ole32.CoInitializeEx(None, 0x2)
+    if hr not in (0,1,-2147417850):
+        raise RuntimeError(f"No se pudo inicializar COM (HRESULT {hr}).")
+    return ole32, hr in (0,1)
+
+def _com_uninitialize(state):
+    ole32, owned=state
+    if owned: ole32.CoUninitialize()
+
 def capture_selection():
-    auto = _uia()
-    control = auto.GetFocusedControl()
-    if control is None:
-        raise RuntimeError("No se ha encontrado un control de texto enfocado.")
-    pattern = control.GetTextPattern()
-    if pattern is None:
-        raise RuntimeError("La aplicación activa no expone una selección mediante UI Automation.")
-    ranges = pattern.GetSelection()
-    if not ranges or len(ranges) != 1:
-        raise RuntimeError("No se ha podido identificar una única selección de texto.")
-    selected = ranges[0].GetText(-1)
-    if not selected:
-        raise RuntimeError("Selecciona primero el texto que quieres corregir.")
-    return control, selected
+    state=_com_initialize()
+    try:
+        auto=_uia(); control=auto.GetFocusedControl()
+        if control is None: raise RuntimeError("No se ha encontrado un control enfocado.")
+        pattern=control.GetTextPattern()
+        if pattern is None: raise RuntimeError("Esta aplicación no permite acceder a la selección mediante accesibilidad.")
+        ranges=pattern.GetSelection()
+        if not ranges or len(ranges)!=1: raise RuntimeError("No se ha podido identificar una única selección de texto.")
+        selected=ranges[0].GetText(-1)
+        if not selected: raise RuntimeError("Selecciona primero el texto que quieres corregir.")
+        if len(selected)>=50000: raise RuntimeError("La selección es demasiado extensa.")
+        return control, selected
+    finally: _com_uninitialize(state)
 
-def _send_unicode(text: str) -> None:
-    user32 = ctypes.windll.user32
-    for char in text:
-        events = (INPUT * 2)()
-        events[0].type = INPUT_KEYBOARD
-        events[0].union.ki = KEYBDINPUT(0, ord(char), KEYEVENTF_UNICODE, 0, None)
-        events[1].type = INPUT_KEYBOARD
-        events[1].union.ki = KEYBDINPUT(0, ord(char), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, 0, None)
-        if user32.SendInput(2, ctypes.byref(events), ctypes.sizeof(INPUT)) != 2:
-            raise RuntimeError("Windows no ha permitido insertar el texto corregido.")
+def _event(vk=0, scan=0, flags=0):
+    item=INPUT(); item.type=INPUT_KEYBOARD; item.union.ki=KEYBDINPUT(vk,scan,flags,0,0); return item
 
-def replace_selection(original: str, corrected: str, original_control) -> None:
-    if original == corrected:
-        return
-    auto = _uia()
-    current = auto.GetFocusedControl()
-    if current is None or current.NativeWindowHandle != original_control.NativeWindowHandle:
-        raise RuntimeError("La ventana activa ha cambiado; no se ha modificado el texto.")
-    pattern = current.GetTextPattern()
-    ranges = pattern.GetSelection() if pattern else []
-    if not ranges or len(ranges) != 1 or ranges[0].GetText(-1) != original:
-        raise RuntimeError("La selección ha cambiado durante la corrección; no se ha modificado el texto.")
-    ranges[0].Select()
-    time.sleep(0.03)
-    _send_unicode(corrected)
+def _send_inputs(events):
+    user32=ctypes.WinDLL("user32",use_last_error=True)
+    user32.SendInput.argtypes=(wintypes.UINT,ctypes.POINTER(INPUT),ctypes.c_int)
+    user32.SendInput.restype=wintypes.UINT
+    array=(INPUT*len(events))(*events)
+    return int(user32.SendInput(len(events),array,ctypes.sizeof(INPUT)))
+
+def _send_unicode(text):
+    # Windows KEYEVENTF_UNICODE consumes UTF-16 code units, including surrogate pairs.
+    raw=text.encode("utf-16-le",errors="strict")
+    units=[int.from_bytes(raw[i:i+2],"little") for i in range(0,len(raw),2)]
+    events=[]
+    for unit in units: events.extend((_event(scan=unit,flags=KEYEVENTF_UNICODE),_event(scan=unit,flags=KEYEVENTF_UNICODE|KEYEVENTF_KEYUP)))
+    if not events: return
+    sent=_send_inputs(events)
+    if sent==0: raise DirectInputUnavailable("Windows ha rechazado la inserción Unicode directa.")
+    if sent!=len(events): raise RuntimeError("La inserción se interrumpió parcialmente; no se repetirá para evitar duplicados.")
+
+def _clipboard_paste_fallback(text):
+    try: import pyperclip
+    except ImportError as exc: raise RuntimeError("El mecanismo alternativo de pegado no está disponible.") from exc
+    try: previous=pyperclip.paste()
+    except Exception: previous=None
+    try:
+        pyperclip.copy(text)
+        events=[_event(vk=VK_CONTROL),_event(vk=VK_V),_event(vk=VK_V,flags=KEYEVENTF_KEYUP),_event(vk=VK_CONTROL,flags=KEYEVENTF_KEYUP)]
+        if _send_inputs(events)!=len(events): raise RuntimeError("Windows no ha permitido pegar el texto corregido.")
+        time.sleep(0.08)
+    finally:
+        if previous is not None:
+            try: pyperclip.copy(previous)
+            except Exception: pass
+
+def _selection_is_unchanged(control, original):
+    auto=_uia(); current=auto.GetFocusedControl()
+    if current is None or current.NativeWindowHandle!=control.NativeWindowHandle: return False
+    pattern=current.GetTextPattern(); ranges=pattern.GetSelection() if pattern else []
+    return bool(ranges and len(ranges)==1 and ranges[0].GetText(-1)==original)
+
+def replace_selection(original, corrected, original_control):
+    if original==corrected: return "unchanged"
+    state=_com_initialize()
+    try:
+        if not _selection_is_unchanged(original_control,original): raise RuntimeError("La ventana o selección ha cambiado; no se ha modificado el texto.")
+        current=_uia().GetFocusedControl(); current.GetTextPattern().GetSelection()[0].Select(); time.sleep(0.025)
+        try:
+            _send_unicode(corrected); return "direct"
+        except DirectInputUnavailable:
+            if not _selection_is_unchanged(original_control,original): raise RuntimeError("La selección ha cambiado; no se ha utilizado el portapapeles.")
+            _clipboard_paste_fallback(corrected); return "clipboard_fallback"
+    finally: _com_uninitialize(state)

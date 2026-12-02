@@ -1,2 +1,1 @@
--r requirements.txt
-pytest>=8.0,<9
+-r requirements.txt\npytest>=8.0,<9\npytest-cov>=5,<7\n

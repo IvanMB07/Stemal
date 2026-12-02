@@ -1,16 +1,16 @@
 [build-system]
 requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
-
 [project]
 name = "stemal"
-version = "0.1.0"
+version = "0.2.0"
 description = "Minimal local Spanish spelling correction for Windows"
 requires-python = ">=3.11,<3.13"
-dependencies = ["PySide6>=6.8,<7", "uiautomation>=2.0.20,<3", "llama-cpp-python>=0.3.8,<0.4"]
-
+dependencies = ["PySide6>=6.8,<7", "uiautomation>=2.0.20,<3", "llama-cpp-python>=0.3.8,<0.4", "pyperclip>=1.9,<2"]
 [project.scripts]
 stemal = "stemal.app:main"
-
 [tool.setuptools.packages.find]
 include = ["stemal*"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
