@@ -30,7 +30,8 @@ def acquire_single_instance(kernel32=None, last_error=None) -> bool:
     create_mutex.restype = ctypes.c_void_p
     handle = create_mutex(None, False, _MUTEX_NAME)
     if not handle:
-        raise ctypes.WinError(last_error())
+        code = last_error()
+        raise OSError(code, "No se pudo crear el mutex de instancia única.")
 
     if last_error() == _ERROR_ALREADY_EXISTS:
         kernel32.CloseHandle(handle)
