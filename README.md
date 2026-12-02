@@ -10,7 +10,7 @@ Stemal is a minimal Windows tray application for local, strict Spanish spelling 
 - Text selection read through Windows UI Automation.
 - Replacement sent as Unicode keyboard input to the original focused control. There is no clipboard-based capture. Replacement uses direct Unicode input first and a guarded clipboard fallback only if Windows rejects the direct insertion before sending any key; the previous clipboard text is restored best-effort.
 - No text history or persistent text logging.
-- Tray menu with settings and exit; startup preference stored in the per-user Windows Run registry key.
+- Single-instance Windows mutex; additional launches exit without registering another hotkey or tray icon.\n- Custom Stemal SVG icon in the tray and settings window; startup preference stored in the per-user Windows Run registry key.
 
 ## Run from source
 
