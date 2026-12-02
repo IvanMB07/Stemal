@@ -96,19 +96,49 @@ def _foreground_window():
 
 
 def _is_terminal_window(hwnd):
-    """Recognize common Windows terminal window classes before sending copy keys."""
+    """Detect common terminal classes/processes; fail closed if identity is unknown."""
     if not hwnd:
         return True
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     name = ctypes.create_unicode_buffer(256)
     if not user32.GetClassNameW(hwnd, name, len(name)):
-        # Fail closed: do not risk sending Ctrl+C to an unknown console.
         return True
-    value = name.value.casefold()
-    return any(token in value for token in (
+    class_name = name.value.casefold()
+    terminal_classes = (
         "consolewindowclass", "cascadiahostingwindowclass", "cascadia",
         "windows.ui.core.corewindow", "mintty", "vte",
-    ))
+    )
+    if any(token in class_name for token in terminal_classes):
+        return True
+
+    # Ctrl+C can interrupt a running shell process. Inspect the owning process
+    # rather than assuming every non-console window class is safe.
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    if not pid.value:
+        return True
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    process = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not process:
+        return True
+    try:
+        query = kernel32.QueryFullProcessImageNameW
+        query.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD))
+        query.restype = wintypes.BOOL
+        buffer = ctypes.create_unicode_buffer(32768)
+        size = wintypes.DWORD(len(buffer))
+        if not query(process, 0, buffer, ctypes.byref(size)):
+            return True
+        executable = buffer.value.replace("/", "\\\\").rsplit("\\\\", 1)[-1].casefold()
+        terminals = {
+            "cmd.exe", "powershell.exe", "pwsh.exe", "windowsterminal.exe",
+            "conhost.exe", "wt.exe", "mintty.exe", "bash.exe", "wsl.exe",
+            "ubuntu.exe", "debian.exe", "alacritty.exe", "wezterm-gui.exe",
+            "windowsterminal.exe", "putty.exe",
+        }
+        return executable in terminals
+    finally:
+        kernel32.CloseHandle(process)
 
 
 def _send_copy_chord(terminal=False):
