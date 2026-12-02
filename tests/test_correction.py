@@ -3,7 +3,7 @@ import pytest
 from stemal.correction import CorrectionError, SYSTEM_PROMPT, validate_correction
 
 
-@pytest.mark.parametrize("value", ["", "   ", "\\n", "\\t", " \\n\\t "])
+@pytest.mark.parametrize("value", ["", "   ", "\n", "\t", " \n\t "])
 def test_whitespace_only_input_is_preserved_even_if_model_output_is_empty(value):
     assert validate_correction(value, "") == value
 
@@ -15,17 +15,17 @@ def test_prompt_is_spanish_and_spelling_only():
 
 
 def test_boundary_whitespace_is_preserved():
-    assert validate_correction("  holaa  \\n", "Hola") == "  Hola  \\n"
+    assert validate_correction("  holaa  \n", "Hola") == "  Hola  \n"
 
 
 def test_line_structure_change_is_rejected():
     with pytest.raises(CorrectionError, match="líneas"):
-        validate_correction("uno\\ndos", "uno dos")
+        validate_correction("uno\ndos", "uno dos")
 
 
 def test_tab_structure_change_is_rejected():
     with pytest.raises(CorrectionError, match="tabulaciones"):
-        validate_correction("uno\\tdos", "uno dos")
+        validate_correction("uno\tdos", "uno dos")
 
 
 def test_word_insertion_or_deletion_is_rejected():
