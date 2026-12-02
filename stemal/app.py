@@ -3,10 +3,10 @@ import os
 import sys
 import threading
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtGui import QAction, QIcon, QKeySequence, QPainter, QPixmap
+from PySide6.QtGui import QAction, QIcon, QKeyEvent, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QDialog, QVBoxLayout, QLabel, QKeySequenceEdit, QLineEdit, QPushButton, QCheckBox, QFileDialog, QStyle, QMessageBox
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QDialog, QVBoxLayout, QLabel, QLineEdit, QPushButton, QCheckBox, QFileDialog, QStyle, QMessageBox
 from pathlib import Path
 from .config import load_settings, save_settings, build_startup_command
 from .correction import LocalCorrector
@@ -14,6 +14,83 @@ from .hotkey import GlobalHotkey, parse_hotkey
 from .windows_text import capture_selection, replace_selection
 from .instance import acquire_single_instance
 from .diagnostics import diagnostic_path, log_event
+
+
+
+_MODIFIER_NAMES = (
+    (Qt.KeyboardModifier.ControlModifier, "ctrl"),
+    (Qt.KeyboardModifier.AltModifier, "alt"),
+    (Qt.KeyboardModifier.ShiftModifier, "shift"),
+    (Qt.KeyboardModifier.MetaModifier, "win"),
+)
+
+_SPECIAL_KEYS = {
+    Qt.Key.Key_Space: "space",
+    Qt.Key.Key_Tab: "tab",
+    Qt.Key.Key_Return: "enter",
+    Qt.Key.Key_Enter: "enter",
+    Qt.Key.Key_Escape: "esc",
+    Qt.Key.Key_Backspace: "backspace",
+    Qt.Key.Key_Delete: "delete",
+    Qt.Key.Key_Insert: "insert",
+    Qt.Key.Key_Home: "home",
+    Qt.Key.Key_End: "end",
+    Qt.Key.Key_PageUp: "pageup",
+    Qt.Key.Key_PageDown: "pagedown",
+    Qt.Key.Key_Up: "up",
+    Qt.Key.Key_Down: "down",
+    Qt.Key.Key_Left: "left",
+    Qt.Key.Key_Right: "right",
+}
+
+
+def hotkey_from_qt_event(key, modifiers):
+    """Convert one Qt key event into Stemal's stable hotkey syntax."""
+    names = [name for flag, name in _MODIFIER_NAMES if modifiers & flag]
+    if 0x41 <= int(key) <= 0x5A:
+        key_name = chr(int(key)).lower()
+    elif 0x30 <= int(key) <= 0x39:
+        key_name = chr(int(key))
+    elif 0x01000030 <= int(key) <= 0x01000047:
+        key_name = f"f{int(key) - 0x01000030 + 1}"
+    else:
+        key_name = _SPECIAL_KEYS.get(key)
+    if not key_name:
+        return None
+    if not names:
+        return None
+    return "+".join([*names, key_name])
+
+
+class HotkeyCaptureEdit(QLineEdit):
+    """Capture a single shortcut chord without QKeySequenceEdit's AltGr parsing."""
+
+    def __init__(self, value, parent=None):
+        super().__init__(parent)
+        self.setReadOnly(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setPlaceholderText("Haz clic y pulsa una combinación…")
+        self.set_hotkey(value)
+
+    def set_hotkey(self, value):
+        self._hotkey = value
+        self.setText(" + ".join(part.upper() if len(part) == 1 or part.startswith("f") else part.title() for part in value.split("+")))
+
+    def hotkey(self):
+        return self._hotkey
+
+    def keyPressEvent(self, event: QKeyEvent):
+        if event.key() in (Qt.Key.Key_Control, Qt.Key.Key_Alt, Qt.Key.Key_Shift, Qt.Key.Key_Meta):
+            return
+        if event.key() == Qt.Key.Key_Backspace and not event.modifiers():
+            self._hotkey = ""
+            self.clear()
+            return
+        value = hotkey_from_qt_event(event.key(), event.modifiers())
+        if value:
+            self.set_hotkey(value)
+        event.accept()
+
 
 class Bridge(QObject):
     error = Signal(str)
@@ -25,10 +102,7 @@ class SettingsDialog(QDialog):
         self.setMinimumWidth(440)
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("Atajo global"))
-        self.hotkey = QKeySequenceEdit(self)
-        self.hotkey.setMaximumSequenceLength(1)
-        qt_hotkey = "+".join(part.title() if part in {"ctrl", "alt", "shift", "win"} else part.upper() for part in settings.hotkey.split("+"))
-        self.hotkey.setKeySequence(QKeySequence(qt_hotkey, QKeySequence.SequenceFormat.PortableText))
+        self.hotkey = HotkeyCaptureEdit(settings.hotkey, self)
         layout.addWidget(self.hotkey)
         layout.addWidget(QLabel("Pulsa el campo y registra la combinación que quieras utilizar. Debe incluir al menos un modificador (Ctrl, Alt, Shift o Windows)."))
         layout.addWidget(QLabel("Ruta del modelo GGUF"))
@@ -50,8 +124,7 @@ class SettingsDialog(QDialog):
             self.model.setText(path)
 
     def values(self, old):
-        sequence = self.hotkey.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
-        _, _, normalized = parse_hotkey(sequence.replace("Meta", "Win").replace("Command", "Win").lower())
+        _, _, normalized = parse_hotkey(self.hotkey.hotkey())
         old.hotkey = normalized
         old.model_path = self.model.text().strip()
         old.start_with_windows = self.startup.isChecked()
