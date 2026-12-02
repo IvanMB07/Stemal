@@ -47,7 +47,7 @@ class StemalApp:
         self.app = app
         self.settings = load_settings()
         self.corrector = None
-        self.busy = False
+        self._work_lock = threading.Lock()
         self.bridge = Bridge()
         self.bridge.error.connect(self.show_error)
         icon = app.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
@@ -87,8 +87,8 @@ class StemalApp:
             self.corrector = None
             self._apply_startup()
     def trigger(self):
-        if self.busy: return
-        self.busy = True
+        if not self._work_lock.acquire(blocking=False):
+            return
         threading.Thread(target=self._process, daemon=True).start()
     def _process(self):
         try:
@@ -102,7 +102,7 @@ class StemalApp:
         except Exception as exc:
             self.bridge.error.emit(str(exc))
         finally:
-            self.busy = False
+            self._work_lock.release()
     def show_error(self, message):
         self.tray.showMessage("Stemal", message, QSystemTrayIcon.MessageIcon.Warning, 4500)
 
