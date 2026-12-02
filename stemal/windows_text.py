@@ -143,7 +143,7 @@ def _is_terminal_window(hwnd):
         size = wintypes.DWORD(len(buffer))
         if not query(process, 0, buffer, ctypes.byref(size)):
             return True
-        executable = buffer.value.replace("/", "\\\\").rsplit("\\\\", 1)[-1].casefold()
+        executable = buffer.value.rsplit(chr(92), 1)[-1].casefold()
         terminals = {
             "cmd.exe", "powershell.exe", "pwsh.exe", "windowsterminal.exe",
             "conhost.exe", "wt.exe", "mintty.exe", "bash.exe", "wsl.exe",
