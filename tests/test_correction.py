@@ -9,7 +9,7 @@ def test_whitespace_only_input_is_preserved_even_if_model_output_is_empty(value)
 
 
 def test_prompt_is_spanish_and_spelling_only():
-    assert "ORTOGRAFÍA" in SYSTEM_PROMPT
+    assert "ortográficos" in SYSTEM_PROMPT
     assert "No reescribas" in SYSTEM_PROMPT
     assert "Si no hay errores claros" in SYSTEM_PROMPT
     assert "No corrijas gramática" in SYSTEM_PROMPT
