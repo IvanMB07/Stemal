@@ -46,7 +46,8 @@ _SPECIAL_KEYS = {
 
 def hotkey_from_qt_event(key, modifiers):
     """Convert one Qt key event into Stemal's stable hotkey syntax."""
-    names = [name for flag, name in _MODIFIER_NAMES if modifiers & flag]
+    modifier_bits = int(modifiers)
+    names = [name for flag, name in _MODIFIER_NAMES if modifier_bits & int(flag)]
     if 0x41 <= int(key) <= 0x5A:
         key_name = chr(int(key)).lower()
     elif 0x30 <= int(key) <= 0x39:
