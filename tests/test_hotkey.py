@@ -28,15 +28,19 @@ def test_rejects_invalid_hotkeys(value):
 @pytest.mark.parametrize(
     ("key", "modifiers", "expected"),
     [
-        (0x41, 0x0003, "ctrl+alt+a"),
-        (0x42, 0x0003, "ctrl+alt+b"),
-        (0x41, 0x0006, "ctrl+shift+a"),
-        (0x43, 0x0001, None),
+        (0x41, "ctrl_alt", "ctrl+alt+a"),
+        (0x42, "ctrl_alt", "ctrl+alt+b"),
+        (0x41, "ctrl_shift", "ctrl+shift+a"),
+        (0x43, "alt_only", None),
     ],
 )
 def test_qt_event_hotkey_capture(key, modifiers, expected):
     from PySide6.QtCore import Qt
     from stemal.app import hotkey_from_qt_event
 
-    qt_modifiers = Qt.KeyboardModifier(modifiers)
-    assert hotkey_from_qt_event(key, qt_modifiers) == expected
+    modifier_sets = {
+        "ctrl_alt": Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier,
+        "ctrl_shift": Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+        "alt_only": Qt.KeyboardModifier.AltModifier,
+    }
+    assert hotkey_from_qt_event(key, modifier_sets[modifiers]) == expected
