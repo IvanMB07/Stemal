@@ -27,9 +27,9 @@ Configure the path to a compatible GGUF model in Ajustes. The first model load c
 
 ## Known limitations
 
-UI Automation support varies by target application. Stemal fails with an error when the focused control does not expose a single readable selection. Replacement rechecks the focused window and selected text before typing; it does not attempt a clipboard fallback. Unicode SendInput and UI Automation interoperability still require validation on real Windows applications. The initial implementation has not yet been validated against the target Gemma GGUF or packaged on Windows.
+UI Automation support varies by target application. Stemal fails with an error when the focused control does not expose a single readable selection. Replacement rechecks the focused window and selected text before typing. Clipboard fallback is attempted only if direct Unicode insertion is rejected before any input event is sent; the prior plain-text clipboard content is restored best-effort. Unicode SendInput, clipboard fallback and UI Automation interoperability still require validation on real Windows applications. The initial implementation has not yet been validated against the target Gemma GGUF or packaged on Windows.
 
-The shortcut is currently fixed to Ctrl+Alt+A. The startup option writes to the current user's Windows Run registry key.
+The shortcut is fixed to Ctrl+Alt+A. The startup option writes to the current user's Windows Run registry key.
 
 
 ## Test suite
