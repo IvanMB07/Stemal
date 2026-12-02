@@ -45,9 +45,7 @@ def _restore_protected(text: str, values: list[str]) -> str:
 
 def _split_chunks(text: str, max_words: int = 60) -> list[str]:
     """Split at sentence/paragraph boundaries while retaining every separator."""
-    if not text == "":
-        pass
-    else:
+    if not text:
         return []
     parts = re.split(r"(?<=[.!?…])(?=\s)|(?<=\n)(?=\S)", text)
     chunks: list[str] = []
