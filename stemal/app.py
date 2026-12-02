@@ -3,12 +3,12 @@ import os
 import sys
 import threading
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtGui import QAction, QIcon
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QDialog, QVBoxLayout, QLabel, QLineEdit, QPushButton, QCheckBox, QFileDialog, QStyle
+from PySide6.QtGui import QAction, QIcon, QKeySequence
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QDialog, QVBoxLayout, QLabel, QKeySequenceEdit, QPushButton, QCheckBox, QFileDialog, QStyle, QMessageBox
 from pathlib import Path
 from .config import load_settings, save_settings, build_startup_command
 from .correction import LocalCorrector
-from .hotkey import GlobalHotkey
+from .hotkey import GlobalHotkey, parse_hotkey
 from .windows_text import capture_selection, replace_selection
 from .instance import acquire_single_instance
 from .diagnostics import diagnostic_path, log_event
@@ -23,9 +23,11 @@ class SettingsDialog(QDialog):
         self.setMinimumWidth(440)
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("Atajo global"))
-        self.hotkey = QLineEdit(settings.hotkey)
-        self.hotkey.setReadOnly(True)
+        self.hotkey = QKeySequenceEdit(self)
+        self.hotkey.setMaximumSequenceLength(1)
+        self.hotkey.setKeySequence(QKeySequence(settings.hotkey.replace("+", "+"), QKeySequence.SequenceFormat.PortableText))
         layout.addWidget(self.hotkey)
+        layout.addWidget(QLabel("Pulsa el campo y registra la combinación que quieras utilizar. Debe incluir al menos un modificador (Ctrl, Alt, Shift o Windows)."))
         layout.addWidget(QLabel("Ruta del modelo GGUF"))
         self.model = QLineEdit(settings.model_path)
         browse = QPushButton("Seleccionar modelo…")
@@ -38,10 +40,16 @@ class SettingsDialog(QDialog):
         save = QPushButton("Guardar")
         save.clicked.connect(self.accept)
         layout.addWidget(save)
+
     def _browse(self):
         path, _ = QFileDialog.getOpenFileName(self, "Seleccionar modelo GGUF", "", "Modelos GGUF (*.gguf)")
-        if path: self.model.setText(path)
+        if path:
+            self.model.setText(path)
+
     def values(self, old):
+        sequence = self.hotkey.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
+        _, _, normalized = parse_hotkey(sequence.replace("Meta", "Win").replace("Command", "Win").lower())
+        old.hotkey = normalized
         old.model_path = self.model.text().strip()
         old.start_with_windows = self.startup.isChecked()
         return old
@@ -74,17 +82,17 @@ class StemalApp:
         self.tray.setToolTip("Stemal · Corrección ortográfica local")
         self.tray.show()
 
-        self.hotkey = GlobalHotkey(self.trigger, self.bridge.error.emit)
+        self.hotkey = GlobalHotkey(self.trigger, self.settings.hotkey, self.bridge.error.emit)
         app.installNativeEventFilter(self.hotkey)
         try:
             self.hotkey.start()
         except (OSError, RuntimeError) as exc:
             log_event("HOTKEY_STARTUP_EXCEPTION", repr(exc))
             app.removeNativeEventFilter(self.hotkey)
-            self.bridge.error.emit(f"No se pudo activar Ctrl+Alt+A: {exc}")
+            self.bridge.error.emit(f"No se pudo activar {self.settings.hotkey}: {exc}")
         app.aboutToQuit.connect(self.stop)
         self._apply_startup()
-        log_event("APP_READY", f"diagnostics={diagnostic_path()}")
+        log_event("APP_READY", f"hotkey={self.settings.hotkey} diagnostics={diagnostic_path()}")
 
     def open_diagnostics(self):
         path = diagnostic_path()
@@ -101,6 +109,31 @@ class StemalApp:
         finally:
             self.app.removeNativeEventFilter(self.hotkey)
 
+    def _replace_hotkey(self, new_value):
+        old_hotkey = self.hotkey
+        self.app.removeNativeEventFilter(old_hotkey)
+        old_hotkey.stop()
+        replacement = GlobalHotkey(self.trigger, new_value, self.bridge.error.emit)
+        self.app.installNativeEventFilter(replacement)
+        try:
+            replacement.start()
+        except (OSError, RuntimeError, ValueError):
+            self.app.removeNativeEventFilter(replacement)
+            replacement.stop()
+            restored = GlobalHotkey(self.trigger, old_hotkey.hotkey, self.bridge.error.emit)
+            self.app.installNativeEventFilter(restored)
+            try:
+                restored.start()
+            except Exception as rollback_error:
+                self.app.removeNativeEventFilter(restored)
+                log_event("HOTKEY_ROLLBACK_FAILED", repr(rollback_error))
+                self.bridge.error.emit("No se pudo registrar el nuevo atajo ni recuperar el anterior. Reinicia Stemal.")
+                return False
+            self.hotkey = restored
+            return False
+        self.hotkey = replacement
+        return True
+
     def _apply_startup(self):
         try:
             import winreg
@@ -110,8 +143,10 @@ class StemalApp:
                 command = build_startup_command(sys.executable, str(runner), getattr(sys, "frozen", False))
                 winreg.SetValueEx(key, "Stemal", 0, winreg.REG_SZ, command)
             else:
-                try: winreg.DeleteValue(key, "Stemal")
-                except FileNotFoundError: pass
+                try:
+                    winreg.DeleteValue(key, "Stemal")
+                except FileNotFoundError:
+                    pass
             winreg.CloseKey(key)
         except OSError as exc:
             log_event("WINDOWS_STARTUP_CONFIG_FAILED", repr(exc))
@@ -120,9 +155,20 @@ class StemalApp:
     def open_settings(self):
         dialog = SettingsDialog(self.settings)
         if dialog.exec():
-            self.settings = dialog.values(self.settings)
+            try:
+                candidate = dialog.values(load_settings())
+            except ValueError as exc:
+                QMessageBox.warning(dialog, "Atajo no válido", str(exc))
+                return
+            if candidate.hotkey != self.settings.hotkey:
+                if not self._replace_hotkey(candidate.hotkey):
+                    QMessageBox.warning(dialog, "Atajo no disponible", "Windows no ha permitido registrar esa combinación. Se conserva el atajo anterior.")
+                    return
+            model_changed = candidate.model_path != self.settings.model_path
+            self.settings = candidate
             save_settings(self.settings)
-            self.corrector = None
+            if model_changed:
+                self.corrector = None
             self._apply_startup()
 
     def trigger(self):
