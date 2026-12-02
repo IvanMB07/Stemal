@@ -4,7 +4,8 @@ import threading
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QDialog, QVBoxLayout, QLabel, QLineEdit, QPushButton, QCheckBox, QFileDialog, QStyle
-from .config import load_settings, save_settings
+from pathlib import Path
+from .config import load_settings, save_settings, build_startup_command
 from .correction import LocalCorrector
 from .hotkey import GlobalHotkey
 from .windows_text import capture_selection, replace_selection
@@ -74,7 +75,8 @@ class StemalApp:
             import winreg
             key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE)
             if self.settings.start_with_windows:
-                command = f'"{sys.executable}" -m stemal' if not getattr(sys, "frozen", False) else f'"{sys.executable}"'
+                runner = Path(__file__).resolve().parent.parent / "run_stemal.py"
+                command = build_startup_command(sys.executable, str(runner), getattr(sys, "frozen", False))
                 winreg.SetValueEx(key, "Stemal", 0, winreg.REG_SZ, command)
             else:
                 try: winreg.DeleteValue(key, "Stemal")
