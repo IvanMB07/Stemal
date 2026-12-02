@@ -28,3 +28,16 @@ def test_main_keeps_application_controller_alive_during_event_loop(monkeypatch):
     monkeypatch.setattr(app_module.sys, "exit", lambda code: None)
 
     app_module.main()
+
+
+def test_second_instance_exits_before_creating_qt_app(monkeypatch):
+    class ShouldNotStart:
+        def __init__(self, argv):
+            raise AssertionError("Qt must not start for a duplicate process")
+
+    monkeypatch.setattr(app_module.sys, "platform", "win32")
+    monkeypatch.setattr(app_module, "acquire_single_instance", lambda: False)
+    monkeypatch.setattr(app_module, "QApplication", ShouldNotStart)
+    monkeypatch.setattr(app_module.sys, "exit", lambda code: None)
+
+    assert app_module.main() is None
