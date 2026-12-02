@@ -103,16 +103,20 @@ class StemalApp:
             self._work_lock.release()
             self.bridge.error.emit("No se ha podido iniciar el proceso de corrección.")
     def _process(self):
+        stage = "captura de la selección"
         try:
             control, original = capture_selection()
+            stage = "carga del modelo GGUF"
             if self.corrector is None:
                 if not self.settings.model_path:
                     raise RuntimeError("Configura primero la ruta del modelo GGUF en Ajustes.")
                 self.corrector = LocalCorrector(self.settings.model_path)
+            stage = "corrección con el modelo local"
             corrected = self.corrector.correct(original)
+            stage = "sustitución del texto"
             replace_selection(original, corrected, control)
         except Exception as exc:
-            self.bridge.error.emit(str(exc))
+            self.bridge.error.emit(f"Error durante {stage}: {exc}")
         finally:
             self._work_lock.release()
     def show_error(self, message):
