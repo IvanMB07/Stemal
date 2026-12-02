@@ -208,27 +208,33 @@ def _copy_selection_via_clipboard(hwnd, expected=None):
 
 
 def capture_selection():
-    state = _com_initialize()
     try:
-        auto = _uia()
-        control = auto.GetFocusedControl()
-        if control is None:
-            raise RuntimeError("No se ha encontrado un control enfocado.")
-        hwnd = int(control.NativeWindowHandle or _foreground_window())
+        state = _com_initialize()
+    except Exception:
+        state = None
+    if state is not None:
         try:
-            pattern = _get_text_pattern(control, auto)
-            ranges = pattern.GetSelection() if pattern else []
-            if ranges and len(ranges) == 1:
-                selected = ranges[0].GetText(-1)
-                if selected:
-                    if len(selected) >= 50000:
-                        raise RuntimeError("La selección es demasiado extensa.")
-                    return hwnd, selected, "uia"
+            auto = _uia()
+            control = auto.GetFocusedControl()
+            if control is not None:
+                hwnd = int(control.NativeWindowHandle or _foreground_window())
+                try:
+                    pattern = _get_text_pattern(control, auto)
+                    ranges = pattern.GetSelection() if pattern else []
+                    if ranges and len(ranges) == 1:
+                        selected = ranges[0].GetText(-1)
+                        if selected:
+                            if len(selected) >= 50000:
+                                raise RuntimeError("La selección es demasiado extensa.")
+                            return hwnd, selected, "uia"
+                except Exception:
+                    # UIA is best-effort; many Electron/Qt controls do not expose TextPattern.
+                    pass
         except Exception:
-            # UIA is best-effort; many Electron/Qt controls do not expose TextPattern.
+            # COM/UIA initialization failure also falls through to clipboard capture.
             pass
-    finally:
-        _com_uninitialize(state)
+        finally:
+            _com_uninitialize(state)
 
     hwnd = _foreground_window()
     if not hwnd:
