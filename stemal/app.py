@@ -89,7 +89,11 @@ class StemalApp:
     def trigger(self):
         if not self._work_lock.acquire(blocking=False):
             return
-        try:\n            threading.Thread(target=self._process, daemon=True).start()\n        except Exception:\n            self._work_lock.release()\n            self.bridge.error.emit("No se ha podido iniciar el proceso de corrección.")
+        try:
+            threading.Thread(target=self._process, daemon=True).start()
+        except Exception:
+            self._work_lock.release()
+            self.bridge.error.emit("No se ha podido iniciar el proceso de corrección.")
     def _process(self):
         try:
             control, original = capture_selection()
