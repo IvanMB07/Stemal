@@ -1,6 +1,6 @@
 import pytest
 
-from stemal.correction import CorrectionError, SYSTEM_PROMPT, validate_correction
+from stemal.correction import CorrectionError, SYSTEM_PROMPT, _tokenize_words, validate_correction
 
 
 @pytest.mark.parametrize("value", ["", "   ", "\n", "\t", " \n\t "])
@@ -101,3 +101,10 @@ def test_unsafe_neighbor_does_not_discard_valid_adjacent_spelling_fixes():
         "funcioan bien correctamete examen",
         "funciona bien correctamente película",
     ) == "funciona bien correctamente examen"
+
+
+
+def test_candidate_word_tokenizer_extracts_unicode_words():
+    assert _tokenize_words("funciona bien correctamente, ratón y está") == [
+        "funciona", "bien", "correctamente", "ratón", "y", "está"
+    ]
