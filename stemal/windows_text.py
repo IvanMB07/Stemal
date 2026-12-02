@@ -11,6 +11,9 @@ VK_CONTROL, VK_V, VK_C = 0x11, 0x56, 0x43
 CLIPBOARD_GRACE_SECONDS = 0.05
 CLIPBOARD_POLL_INTERVAL = 0.015
 CLIPBOARD_MAX_POLLS = 40
+HOTKEY_SETTLE_SECONDS = 0.08
+MODIFIER_RELEASE_TIMEOUT = 0.20
+VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN = 0x10, 0x12, 0x5B, 0x5C
 ULONG_PTR = ctypes.c_size_t
 
 
@@ -152,13 +155,35 @@ def _is_terminal_window(hwnd):
         kernel32.CloseHandle(process)
 
 
+def _key_is_down(vk):
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.GetAsyncKeyState.argtypes = (ctypes.c_int,)
+    user32.GetAsyncKeyState.restype = ctypes.c_short
+    return bool(user32.GetAsyncKeyState(vk) & 0x8000)
+
+
 def _send_copy_chord(terminal=False):
-    events = [_event(vk=VK_CONTROL)]
+    # The global shortcut itself is Ctrl+Alt+A. WM_HOTKEY may arrive before
+    # the physical Alt key-up, so wait briefly and then explicitly release
+    # any conflicting physical modifiers before injecting Ctrl+C.
+    conflicting = (VK_ALT := VK_MENU, VK_LWIN, VK_RWIN) if terminal else (
+        VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN
+    )
+    deadline = time.monotonic() + MODIFIER_RELEASE_TIMEOUT
+    while time.monotonic() < deadline and any(_key_is_down(key) for key in conflicting):
+        time.sleep(0.01)
+
+    events = []
+    for key in conflicting:
+        if _key_is_down(key):
+            events.append(_event(vk=key, flags=KEYEVENTF_KEYUP))
+
+    events.append(_event(vk=VK_CONTROL))
     if terminal:
-        events.append(_event(vk=0x10))  # Shift
+        events.append(_event(vk=VK_SHIFT))
     events.extend((_event(vk=VK_C), _event(vk=VK_C, flags=KEYEVENTF_KEYUP)))
     if terminal:
-        events.append(_event(vk=0x10, flags=KEYEVENTF_KEYUP))
+        events.append(_event(vk=VK_SHIFT, flags=KEYEVENTF_KEYUP))
     events.append(_event(vk=VK_CONTROL, flags=KEYEVENTF_KEYUP))
     if _send_inputs(events) != len(events):
         raise RuntimeError("Windows no ha podido enviar el atajo de copia.")
@@ -189,6 +214,8 @@ def _copy_selection_via_clipboard(hwnd, expected=None):
     try:
         if not terminal:
             _clipboard_set("")
+        # Let the target process the hotkey and restore its normal modifier state.
+        time.sleep(HOTKEY_SETTLE_SECONDS)
         _send_copy_chord(terminal=terminal)
         time.sleep(CLIPBOARD_GRACE_SECONDS)
         copied = ""
