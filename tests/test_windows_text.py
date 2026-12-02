@@ -17,3 +17,24 @@ def test_send_unicode_emits_utf16_events(monkeypatch):
     from stemal.windows_text import _send_unicode
     _send_unicode("A😀")
     assert len(captured)==6  # A plus the two UTF-16 surrogate code units, key down/up each
+
+
+def test_selection_identity_requires_same_window_and_exact_text(monkeypatch):
+    from stemal import windows_text as wt
+    class Range:
+        def GetText(self, length):
+            return "selected"
+    class Pattern:
+        def GetSelection(self):
+            return [Range()]
+    class Control:
+        NativeWindowHandle = 123
+        def GetTextPattern(self):
+            return Pattern()
+    class Automation:
+        def GetFocusedControl(self):
+            return Control()
+    monkeypatch.setattr(wt, "_uia", lambda: Automation())
+    assert wt._selection_is_unchanged(123, "selected") is True
+    assert wt._selection_is_unchanged(456, "selected") is False
+    assert wt._selection_is_unchanged(123, "different") is False
