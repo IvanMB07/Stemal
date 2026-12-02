@@ -64,7 +64,10 @@ class StemalApp:
         self.tray.setToolTip("Stemal · Corrección ortográfica local")
         self.tray.show()
         self.hotkey = GlobalHotkey(self.trigger)
-        self.hotkey.start()
+        try:
+            self.hotkey.start()
+        except RuntimeError as exc:
+            self.bridge.error.emit(str(exc))
         self._apply_startup()
     def _apply_startup(self):
         try:
