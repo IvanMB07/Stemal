@@ -138,8 +138,22 @@ def _edit_distance(left: str, right: str) -> int:
 
 
 def _tokenize_for_guard(text: str) -> list[str]:
-    """Keep words, whitespace and punctuation as independently comparable units."""
-    return re.findall(r"\w+|\s+|[^\w\s]", text, flags=re.UNICODE)
+    """Tokenize words and punctuation, deliberately ignoring whitespace."""
+    return re.findall(r"\w+|[^\w\s]", text, flags=re.UNICODE)
+
+
+def _split_original_separators(text: str, tokens: list[str]) -> list[str]:
+    """Return the exact whitespace gaps surrounding the original tokens."""
+    matches = list(re.finditer(r"\w+|[^\w\s]", text, flags=re.UNICODE))
+    if len(matches) != len(tokens):
+        return [text]
+    if not matches:
+        return [text]
+    gaps = [text[:matches[0].start()]]
+    for previous, current in zip(matches, matches[1:]):
+        gaps.append(text[previous.end():current.start()])
+    gaps.append(text[matches[-1].end():])
+    return gaps
 
 
 def _accept_word_hunk(original: list[str], candidate: list[str]) -> bool:
@@ -165,10 +179,11 @@ def _accept_word_hunk(original: list[str], candidate: list[str]) -> bool:
 
 
 def _validate_word_level_changes(original: str, candidate: str) -> str:
-    """Revert suspicious changed hunks while retaining independent safe fixes.
+    """Revert suspicious changed hunks and retain the source whitespace exactly.
 
-    This follows Stet's Spelling Only hunk-guard principle: an unsafe word
-    remains unchanged without discarding independent valid corrections.
+    Whitespace is excluded from model-output comparison. The final text is
+    rebuilt with the original separators, so tabs/spaces/line breaks cannot
+    cause an otherwise valid spelling correction to be discarded.
     """
     original_tokens = _tokenize_for_guard(original)
     candidate_tokens = _tokenize_for_guard(candidate)
@@ -186,13 +201,17 @@ def _validate_word_level_changes(original: str, candidate: str) -> str:
             else:
                 result.extend(before)
         elif tag == "delete":
-            # A spelling-only pass must not remove user content.
             result.extend(before)
         elif tag == "insert":
-            # A spelling-only pass must not invent new user content.
             continue
 
-    return "".join(result)
+    if len(result) != len(original_tokens):
+        return original
+
+    separators = _split_original_separators(original, original_tokens)
+    if len(separators) != len(result) + 1:
+        return original
+    return "".join(separators[index] + token for index, token in enumerate(result)) + separators[-1]
 
 
 def validate_correction(original: str, candidate: str) -> str:
