@@ -59,10 +59,16 @@ def test_selection_identity_requires_same_window_and_exact_text(monkeypatch):
     class Control:
         NativeWindowHandle = 123
 
-        def GetTextPattern(self):
+        def GetPattern(self, pattern_id):
+            assert pattern_id == 10014
             return Pattern()
 
+    class PatternId:
+        TextPattern = 10014
+
     class Automation:
+        PatternId = PatternId
+
         def GetFocusedControl(self):
             return Control()
 
