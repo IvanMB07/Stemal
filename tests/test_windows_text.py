@@ -139,3 +139,23 @@ def test_clipboard_capture_replacement_rechecks_selection(monkeypatch):
 
     assert wt.replace_selection("selected", "corrected", 123, "clipboard") == "clipboard_capture_and_paste"
     assert calls == [(123, "selected"), ("paste", "corrected")]
+
+
+def test_capture_uses_clipboard_fallback_when_uia_has_no_text_pattern(monkeypatch):
+    from stemal import windows_text as wt
+
+    class Control:
+        NativeWindowHandle = 123
+
+    class Automation:
+        def GetFocusedControl(self):
+            return Control()
+
+    monkeypatch.setattr(wt, "_com_initialize", lambda: (None, False))
+    monkeypatch.setattr(wt, "_com_uninitialize", lambda state: None)
+    monkeypatch.setattr(wt, "_uia", lambda: Automation())
+    monkeypatch.setattr(wt, "_get_text_pattern", lambda control, auto: None)
+    monkeypatch.setattr(wt, "_foreground_window", lambda: 456)
+    monkeypatch.setattr(wt, "_copy_selection_via_clipboard", lambda hwnd: "selection from clipboard")
+
+    assert wt.capture_selection() == (456, "selection from clipboard", "clipboard")
