@@ -20,10 +20,8 @@ def test_boundary_whitespace_is_preserved():
     assert validate_correction("  holaa  \n", "Hola") == "  Hola  \n"
 
 
-def test_line_structure_change_is_rejected():
-    with pytest.raises(CorrectionError, match="líneas"):
-        validate_correction("uno\ndos", "uno dos")
-
+def test_line_breaks_are_preserved_when_model_returns_spaces():
+    assert validate_correction("uno\ndos", "uno dos") == "uno\ndos"
 
 def test_tab_is_preserved_when_model_returns_spaces():
     assert validate_correction("uno\tdos", "uno dos") == "uno\tdos"
