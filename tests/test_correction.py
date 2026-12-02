@@ -1,0 +1,71 @@
+import pytest
+
+from stemal.correction import CorrectionError, SYSTEM_PROMPT, validate_correction
+
+
+@pytest.mark.parametrize("value", ["", "   ", "\n", "\t", " \n\t "])
+def test_whitespace_only_input_is_preserved_even_if_model_output_is_empty(value):
+    assert validate_correction(value, "") == value
+
+
+def test_prompt_is_spanish_and_spelling_only():
+    assert "ORTOGRAFÍA" in SYSTEM_PROMPT
+    assert "No reescribas" in SYSTEM_PROMPT
+    assert "Si no detectas errores" in SYSTEM_PROMPT
+
+
+def test_boundary_whitespace_is_preserved():
+    assert validate_correction("  holaa  \n", "Hola") == "  Hola  \n"
+
+
+def test_line_structure_change_is_rejected():
+    with pytest.raises(CorrectionError, match="líneas"):
+        validate_correction("uno\ndos", "uno dos")
+
+
+def test_tab_structure_change_is_rejected():
+    with pytest.raises(CorrectionError, match="tabulaciones"):
+        validate_correction("uno\tdos", "uno dos")
+
+
+def test_word_insertion_or_deletion_is_rejected():
+    with pytest.raises(CorrectionError, match="añade o elimina"):
+        validate_correction("Hola mundo", "Hola querido mundo")
+
+
+def test_punctuation_change_is_rejected():
+    with pytest.raises(CorrectionError, match="puntuación"):
+        validate_correction("examen", ".aaaaamen")
+
+
+def test_unrelated_word_replacement_is_rejected():
+    with pytest.raises(CorrectionError, match="palabra demasiado"):
+        validate_correction("Mañana tengo un examen", "Mañana tengo una película")
+
+
+def test_small_typo_is_accepted():
+    assert validate_correction("Holaa mundo", "Hola mundo") == "Hola mundo"
+
+
+@pytest.mark.parametrize(
+    ("original", "corrected"),
+    [
+        ("estube", "estuve"),
+        ("havian", "habían"),
+        ("miercoles", "miércoles"),
+        ("dificil", "difícil"),
+        ("hizieramos", "hiciéramos"),
+    ],
+)
+def test_common_spanish_spelling_fixes_pass_conservative_guard(original, corrected):
+    assert validate_correction(original, corrected) == corrected
+
+
+def test_correct_text_can_be_returned_unchanged():
+    value = "Mañana tengo que levantarme temprano para ir a clase."
+    assert validate_correction(value, value) == value
+
+
+def test_empty_model_output_is_rejected_for_nonempty_input():
+    with pytest.raises(CorrectionError, match="vacía"):
+        validate_correction("Hola", " ")
