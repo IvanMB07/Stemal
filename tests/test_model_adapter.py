@@ -49,6 +49,8 @@ def test_urls_are_protected_and_restored():
     assert obj.correct(source)==source
 
 def test_multiple_chunks_are_corrected_in_order(monkeypatch):
+    import stemal.correction as correction
+    monkeypatch.setattr(correction,"_split_chunks",lambda text,max_words: ["Holaa mundo."," Adiós mundo."])
     obj=adapter([response("Hola mundo."),response("Adiós mundo.")])
     source="Holaa mundo. Adiós mundo."
     assert obj.correct(source)=="Hola mundo. Adiós mundo."
