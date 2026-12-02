@@ -48,7 +48,7 @@ def test_urls_are_protected_and_restored():
     obj=adapter([response("Visita STEMALPROTECTEDTOKEN1END")])
     assert obj.correct(source)==source
 
-def test_multiple_chunks_are_corrected_in_order():
+def test_multiple_chunks_are_corrected_in_order(monkeypatch):
     obj=adapter([response("Hola mundo."),response("Adiós mundo.")])
     source="Holaa mundo. Adiós mundo."
     assert obj.correct(source)=="Hola mundo. Adiós mundo."
