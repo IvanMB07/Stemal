@@ -27,7 +27,9 @@ def _uia():
 def _com_initialize():
     ole32=ctypes.OleDLL("ole32")
     ole32.CoInitializeEx.argtypes=(ctypes.c_void_p, wintypes.DWORD)
-    ole32.CoInitializeEx.restype=wintypes.HRESULT
+    # ctypes.wintypes does not expose HRESULT on all supported Python builds.
+    # HRESULT is a signed 32-bit Windows type.
+    ole32.CoInitializeEx.restype=ctypes.c_long
     hr=ole32.CoInitializeEx(None, 0x2)
     if hr not in (0,1,-2147417850):
         raise RuntimeError(f"No se pudo inicializar COM (HRESULT {hr}).")
