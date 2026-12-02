@@ -1,76 +1,46 @@
-import ctypes
-import ctypes.wintypes
+import pytest
 
-from stemal.hotkey import GlobalHotkey, HOTKEY_ID, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_A, WM_HOTKEY
-
-
-class FakeFunction:
-    def __init__(self, result=1):
-        self.result = result
-        self.argtypes = None
-        self.restype = None
-        self.args = None
-
-    def __call__(self, *args):
-        self.args = args
-        return self.result
+from stemal.hotkey import parse_hotkey
 
 
-class FakeUser32:
-    def __init__(self, registered=True):
-        self.RegisterHotKey = FakeFunction(int(registered))
-        self.UnregisterHotKey = FakeFunction(1)
+@pytest.mark.parametrize(
+    ("value", "modifiers", "vk", "canonical"),
+    [
+        ("ctrl+alt+a", 0x0003, 0x41, "ctrl+alt+a"),
+        ("Ctrl + Shift + F8", 0x0006, 0x77, "ctrl+shift+f8"),
+        ("Win+1", 0x0008, 0x31, "win+1"),
+        ("alt+pageup", 0x0001, 0x21, "alt+pageup"),
+    ],
+)
+def test_parse_hotkey(value, modifiers, vk, canonical):
+    assert parse_hotkey(value) == (modifiers, vk, canonical)
 
 
-def install_fake_windows(monkeypatch, user32):
-    monkeypatch.setattr("stemal.hotkey.sys.platform", "win32")
-    monkeypatch.setattr(ctypes, "WinDLL", lambda *args, **kwargs: user32, raising=False)
-    monkeypatch.setattr(ctypes, "get_last_error", lambda: 1409)
+@pytest.mark.parametrize(
+    "value",
+    ["", "a", "ctrl", "ctrl+a+b", "ctrl+ctrl+a", "ctrl+f12", "ctrl+f25", "ctrl+unknown"],
+)
+def test_rejects_invalid_hotkeys(value):
+    with pytest.raises(ValueError):
+        parse_hotkey(value)
 
 
-def test_registers_fixed_hotkey_on_qt_thread(monkeypatch):
-    user32 = FakeUser32()
-    install_fake_windows(monkeypatch, user32)
-    hotkey = GlobalHotkey(lambda: None)
-    hotkey.start()
-    assert user32.RegisterHotKey.args[1:] == (
-        HOTKEY_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_A
-    )
-    hotkey.stop()
-    assert user32.UnregisterHotKey.args == (None, HOTKEY_ID)
+@pytest.mark.parametrize(
+    ("key", "modifiers", "expected"),
+    [
+        (0x41, "ctrl_alt", "ctrl+alt+a"),
+        (0x42, "ctrl_alt", "ctrl+alt+b"),
+        (0x41, "ctrl_shift", "ctrl+shift+a"),
+        (0x43, "alt_only", "alt+c"),
+    ],
+)
+def test_qt_event_hotkey_capture(key, modifiers, expected):
+    from PySide6.QtCore import Qt
+    from stemal.app import hotkey_from_qt_event
 
-
-def test_registration_conflict_is_reported(monkeypatch):
-    user32 = FakeUser32(registered=False)
-    install_fake_windows(monkeypatch, user32)
-    hotkey = GlobalHotkey(lambda: None)
-    try:
-        hotkey.start()
-    except RuntimeError as exc:
-        assert "ya está registrado" in str(exc)
-    else:
-        raise AssertionError("Expected registration conflict")
-
-
-def test_native_event_filter_dispatches_wm_hotkey():
-    calls = []
-    hotkey = GlobalHotkey(lambda: calls.append("called"))
-    message = ctypes.wintypes.MSG()
-    message.message = WM_HOTKEY
-    message.wParam = HOTKEY_ID
-    address = ctypes.addressof(message)
-    handled, result = hotkey.nativeEventFilter(
-        b"windows_generic_MSG", address
-    )
-    assert (handled, result) == (True, 0)
-    assert calls == ["called"]
-
-
-def test_native_event_filter_ignores_other_messages():
-    hotkey = GlobalHotkey(lambda: None)
-    message = ctypes.wintypes.MSG()
-    message.message = 0x0010
-    handled, result = hotkey.nativeEventFilter(
-        b"windows_generic_MSG", ctypes.addressof(message)
-    )
-    assert (handled, result) == (False, 0)
+    modifier_sets = {
+        "ctrl_alt": Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier,
+        "ctrl_shift": Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+        "alt_only": Qt.KeyboardModifier.AltModifier,
+    }
+    assert hotkey_from_qt_event(key, modifier_sets[modifiers]) == expected

@@ -1,6 +1,6 @@
 import pytest
 
-from stemal.correction import CorrectionError, SYSTEM_PROMPT, validate_correction
+from stemal.correction import CorrectionError, SYSTEM_PROMPT, _tokenize_words, validate_correction
 
 
 @pytest.mark.parametrize("value", ["", "   ", "\n", "\t", " \n\t "])
@@ -79,3 +79,32 @@ def test_correct_text_can_be_returned_unchanged():
 def test_empty_model_output_is_rejected_for_nonempty_input():
     with pytest.raises(CorrectionError, match="vacía"):
         validate_correction("Hola", " ")
+
+
+
+def test_multiple_adjacent_spelling_corrections_are_accepted_independently():
+    assert validate_correction(
+        "funcioan bien correctamete",
+        "funciona bien correctamente",
+    ) == "funciona bien correctamente"
+
+
+def test_multiple_spelling_fixes_survive_model_punctuation_changes():
+    assert validate_correction(
+        "raton, ademas esta funcionandno.",
+        "ratón además está funcionando!",
+    ) == "ratón, además está funcionando."
+
+
+def test_unsafe_neighbor_does_not_discard_valid_adjacent_spelling_fixes():
+    assert validate_correction(
+        "funcioan bien correctamete examen",
+        "funciona bien correctamente película",
+    ) == "funciona bien correctamente examen"
+
+
+
+def test_candidate_word_tokenizer_extracts_unicode_words():
+    assert _tokenize_words("funciona bien correctamente, ratón y está") == [
+        "funciona", "bien", "correctamente", "ratón", "y", "está"
+    ]

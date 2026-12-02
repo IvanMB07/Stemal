@@ -3,15 +3,96 @@ import os
 import sys
 import threading
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtGui import QAction, QIcon
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QDialog, QVBoxLayout, QLabel, QLineEdit, QPushButton, QCheckBox, QFileDialog, QStyle
+from PySide6.QtGui import QAction, QIcon, QKeyEvent, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QDialog, QVBoxLayout, QLabel, QLineEdit, QPushButton, QCheckBox, QFileDialog, QStyle, QMessageBox
 from pathlib import Path
 from .config import load_settings, save_settings, build_startup_command
 from .correction import LocalCorrector
-from .hotkey import GlobalHotkey
+from .hotkey import GlobalHotkey, parse_hotkey
 from .windows_text import capture_selection, replace_selection
 from .instance import acquire_single_instance
 from .diagnostics import diagnostic_path, log_event
+
+
+
+_MODIFIER_NAMES = (
+    (Qt.KeyboardModifier.ControlModifier, "ctrl"),
+    (Qt.KeyboardModifier.AltModifier, "alt"),
+    (Qt.KeyboardModifier.ShiftModifier, "shift"),
+    (Qt.KeyboardModifier.MetaModifier, "win"),
+)
+
+_SPECIAL_KEYS = {
+    Qt.Key.Key_Space: "space",
+    Qt.Key.Key_Tab: "tab",
+    Qt.Key.Key_Return: "enter",
+    Qt.Key.Key_Enter: "enter",
+    Qt.Key.Key_Escape: "esc",
+    Qt.Key.Key_Backspace: "backspace",
+    Qt.Key.Key_Delete: "delete",
+    Qt.Key.Key_Insert: "insert",
+    Qt.Key.Key_Home: "home",
+    Qt.Key.Key_End: "end",
+    Qt.Key.Key_PageUp: "pageup",
+    Qt.Key.Key_PageDown: "pagedown",
+    Qt.Key.Key_Up: "up",
+    Qt.Key.Key_Down: "down",
+    Qt.Key.Key_Left: "left",
+    Qt.Key.Key_Right: "right",
+}
+
+
+def hotkey_from_qt_event(key, modifiers):
+    """Convert one Qt key event into Stemal's stable hotkey syntax."""
+    modifier_value = getattr(modifiers, "value", modifiers)
+    modifier_bits = int(modifier_value)
+    names = [name for flag, name in _MODIFIER_NAMES if modifier_bits & int(flag.value)]
+    if 0x41 <= int(key) <= 0x5A:
+        key_name = chr(int(key)).lower()
+    elif 0x30 <= int(key) <= 0x39:
+        key_name = chr(int(key))
+    elif 0x01000030 <= int(key) <= 0x01000047:
+        key_name = f"f{int(key) - 0x01000030 + 1}"
+    else:
+        key_name = _SPECIAL_KEYS.get(key)
+    if not key_name:
+        return None
+    if not names:
+        return None
+    return "+".join([*names, key_name])
+
+
+class HotkeyCaptureEdit(QLineEdit):
+    """Capture a single shortcut chord without QKeySequenceEdit's AltGr parsing."""
+
+    def __init__(self, value, parent=None):
+        super().__init__(parent)
+        self.setReadOnly(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setPlaceholderText("Haz clic y pulsa una combinación…")
+        self.set_hotkey(value)
+
+    def set_hotkey(self, value):
+        self._hotkey = value
+        self.setText(" + ".join(part.upper() if len(part) == 1 or part.startswith("f") else part.title() for part in value.split("+")))
+
+    def hotkey(self):
+        return self._hotkey
+
+    def keyPressEvent(self, event: QKeyEvent):
+        if event.key() in (Qt.Key.Key_Control, Qt.Key.Key_Alt, Qt.Key.Key_Shift, Qt.Key.Key_Meta):
+            return
+        if event.key() == Qt.Key.Key_Backspace and not event.modifiers():
+            self._hotkey = ""
+            self.clear()
+            return
+        value = hotkey_from_qt_event(event.key(), event.modifiers())
+        if value:
+            self.set_hotkey(value)
+        event.accept()
+
 
 class Bridge(QObject):
     error = Signal(str)
@@ -23,9 +104,9 @@ class SettingsDialog(QDialog):
         self.setMinimumWidth(440)
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("Atajo global"))
-        self.hotkey = QLineEdit(settings.hotkey)
-        self.hotkey.setReadOnly(True)
+        self.hotkey = HotkeyCaptureEdit(settings.hotkey, self)
         layout.addWidget(self.hotkey)
+        layout.addWidget(QLabel("Pulsa el campo y registra la combinación que quieras utilizar. Debe incluir al menos un modificador (Ctrl, Alt, Shift o Windows)."))
         layout.addWidget(QLabel("Ruta del modelo GGUF"))
         self.model = QLineEdit(settings.model_path)
         browse = QPushButton("Seleccionar modelo…")
@@ -38,10 +119,15 @@ class SettingsDialog(QDialog):
         save = QPushButton("Guardar")
         save.clicked.connect(self.accept)
         layout.addWidget(save)
+
     def _browse(self):
         path, _ = QFileDialog.getOpenFileName(self, "Seleccionar modelo GGUF", "", "Modelos GGUF (*.gguf)")
-        if path: self.model.setText(path)
+        if path:
+            self.model.setText(path)
+
     def values(self, old):
+        _, _, normalized = parse_hotkey(self.hotkey.hotkey())
+        old.hotkey = normalized
         old.model_path = self.model.text().strip()
         old.start_with_windows = self.startup.isChecked()
         return old
@@ -56,7 +142,25 @@ class StemalApp:
         self.bridge = Bridge()
         self.bridge.error.connect(self.show_error)
         icon_path = Path(__file__).resolve().parent / "assets" / "stemal.svg"
-        icon = QIcon(str(icon_path)) if icon_path.is_file() else app.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
+        icon = app.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
+        if icon_path.is_file():
+            renderer = QSvgRenderer(str(icon_path))
+            if renderer.isValid():
+                pixmap = QPixmap(renderer.defaultSize())
+                pixmap.fill(Qt.GlobalColor.transparent)
+                painter = QPainter(pixmap)
+                renderer.render(painter)
+                painter.end()
+                rendered_icon = QIcon(pixmap)
+                if not rendered_icon.isNull():
+                    icon = rendered_icon
+                    log_event("TRAY_ICON_LOADED", "source=svg_renderer")
+                else:
+                    log_event("TRAY_ICON_LOAD_FAILED", "rendered QPixmap produced a null QIcon")
+            else:
+                log_event("TRAY_ICON_LOAD_FAILED", f"invalid SVG: {icon_path}")
+        else:
+            log_event("TRAY_ICON_LOAD_FAILED", f"missing SVG: {icon_path}")
         app.setWindowIcon(icon)
         self.tray = QSystemTrayIcon(icon, app)
         menu = QMenu()
@@ -74,17 +178,17 @@ class StemalApp:
         self.tray.setToolTip("Stemal · Corrección ortográfica local")
         self.tray.show()
 
-        self.hotkey = GlobalHotkey(self.trigger, self.bridge.error.emit)
+        self.hotkey = GlobalHotkey(self.trigger, self.settings.hotkey, self.bridge.error.emit)
         app.installNativeEventFilter(self.hotkey)
         try:
             self.hotkey.start()
-        except (OSError, RuntimeError) as exc:
+        except (OSError, RuntimeError, ValueError) as exc:
             log_event("HOTKEY_STARTUP_EXCEPTION", repr(exc))
             app.removeNativeEventFilter(self.hotkey)
-            self.bridge.error.emit(f"No se pudo activar Ctrl+Alt+A: {exc}")
+            self.bridge.error.emit(f"No se pudo activar {self.settings.hotkey}: {exc}")
         app.aboutToQuit.connect(self.stop)
         self._apply_startup()
-        log_event("APP_READY", f"diagnostics={diagnostic_path()}")
+        log_event("APP_READY", f"hotkey={self.settings.hotkey} diagnostics={diagnostic_path()}")
 
     def open_diagnostics(self):
         path = diagnostic_path()
@@ -101,6 +205,31 @@ class StemalApp:
         finally:
             self.app.removeNativeEventFilter(self.hotkey)
 
+    def _replace_hotkey(self, new_value):
+        old_hotkey = self.hotkey
+        self.app.removeNativeEventFilter(old_hotkey)
+        old_hotkey.stop()
+        replacement = GlobalHotkey(self.trigger, new_value, self.bridge.error.emit)
+        self.app.installNativeEventFilter(replacement)
+        try:
+            replacement.start()
+        except (OSError, RuntimeError, ValueError):
+            self.app.removeNativeEventFilter(replacement)
+            replacement.stop()
+            restored = GlobalHotkey(self.trigger, old_hotkey.hotkey, self.bridge.error.emit)
+            self.app.installNativeEventFilter(restored)
+            try:
+                restored.start()
+            except Exception as rollback_error:
+                self.app.removeNativeEventFilter(restored)
+                log_event("HOTKEY_ROLLBACK_FAILED", repr(rollback_error))
+                self.bridge.error.emit("No se pudo registrar el nuevo atajo ni recuperar el anterior. Reinicia Stemal.")
+                return False
+            self.hotkey = restored
+            return False
+        self.hotkey = replacement
+        return True
+
     def _apply_startup(self):
         try:
             import winreg
@@ -110,8 +239,10 @@ class StemalApp:
                 command = build_startup_command(sys.executable, str(runner), getattr(sys, "frozen", False))
                 winreg.SetValueEx(key, "Stemal", 0, winreg.REG_SZ, command)
             else:
-                try: winreg.DeleteValue(key, "Stemal")
-                except FileNotFoundError: pass
+                try:
+                    winreg.DeleteValue(key, "Stemal")
+                except FileNotFoundError:
+                    pass
             winreg.CloseKey(key)
         except OSError as exc:
             log_event("WINDOWS_STARTUP_CONFIG_FAILED", repr(exc))
@@ -120,9 +251,20 @@ class StemalApp:
     def open_settings(self):
         dialog = SettingsDialog(self.settings)
         if dialog.exec():
-            self.settings = dialog.values(self.settings)
+            try:
+                candidate = dialog.values(load_settings())
+            except ValueError as exc:
+                QMessageBox.warning(dialog, "Atajo no válido", str(exc))
+                return
+            if candidate.hotkey != self.settings.hotkey:
+                if not self._replace_hotkey(candidate.hotkey):
+                    QMessageBox.warning(dialog, "Atajo no disponible", "Windows no ha permitido registrar esa combinación. Se conserva el atajo anterior.")
+                    return
+            model_changed = candidate.model_path != self.settings.model_path
+            self.settings = candidate
             save_settings(self.settings)
-            self.corrector = None
+            if model_changed:
+                self.corrector = None
             self._apply_startup()
 
     def trigger(self):

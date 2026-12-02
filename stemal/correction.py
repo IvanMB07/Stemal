@@ -4,6 +4,8 @@ import re
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from .diagnostics import log_event
+
 SYSTEM_PROMPT = """Eres Stemal, un corrector de errores ortográficos y de escritura, con especialización en español de España (es-ES).
 
 Tu única tarea es corregir errores claros e inequívocos de escritura. Modifica únicamente las palabras que contengan un error y conserva todo lo demás.
@@ -142,6 +144,11 @@ def _tokenize_for_guard(text: str) -> list[str]:
     return re.findall(r"\w+|[^\w\s]", text, flags=re.UNICODE)
 
 
+def _tokenize_words(text: str) -> list[str]:
+    """Extract Unicode word tokens from model output."""
+    return re.findall(r"\w+", text, flags=re.UNICODE)
+
+
 def _split_original_separators(text: str, tokens: list[str]) -> list[str]:
     """Return the exact whitespace gaps surrounding the original tokens."""
     matches = list(re.finditer(r"\w+|[^\w\s]", text, flags=re.UNICODE))
@@ -156,62 +163,57 @@ def _split_original_separators(text: str, tokens: list[str]) -> list[str]:
     return gaps
 
 
-def _accept_word_hunk(original: list[str], candidate: list[str]) -> bool:
-    original_words = [token for token in original if token.isalnum()]
-    candidate_words = [token for token in candidate if token.isalnum()]
-
-    # Punctuation-only edits are outside spelling-only scope.
-    if original_words == candidate_words:
+def _accept_word_change(original: str, candidate: str) -> bool:
+    """Accept one small spelling edit, independently of neighboring words."""
+    if original == candidate or not original or not candidate:
+        return False
+    if original.isdigit() or candidate.isdigit() or original.isupper():
         return False
 
-    # Only small, local word corrections are accepted. Multi-word rewrites,
-    # additions and deletions are rejected at this hunk, not for the whole text.
-    if not (1 <= len(original_words) <= 2 and 1 <= len(candidate_words) <= 2):
-        return False
-
-    before = "".join(original_words).replace("'", "").casefold()
-    after = "".join(candidate_words).replace("'", "").casefold()
-    if not before or not after or before.isdigit() or original_words[0].isupper():
-        return False
-
+    before = original.replace("'", "").casefold()
+    after = candidate.replace("'", "").casefold()
     distance = _edit_distance(before, after)
     return distance <= 3 or distance <= 0.6 * max(len(before), len(after))
 
 
 def _validate_word_level_changes(original: str, candidate: str) -> str:
-    """Revert suspicious changed hunks and retain the source whitespace exactly.
+    """Accept safe word substitutions independently and preserve source formatting.
 
-    Whitespace is excluded from model-output comparison. The final text is
-    rebuilt with the original separators, so tabs/spaces/line breaks cannot
-    cause an otherwise valid spelling correction to be discarded.
+    Compare only word sequences: punctuation-only edits from the model are
+    ignored, while several adjacent spelling corrections can be accepted
+    without treating them as one large replacement.
     """
     original_tokens = _tokenize_for_guard(original)
-    candidate_tokens = _tokenize_for_guard(candidate)
-    matcher = SequenceMatcher(a=original_tokens, b=candidate_tokens, autojunk=False)
-    result: list[str] = []
+    original_word_positions = [
+        index for index, token in enumerate(original_tokens) if token.isalnum()
+    ]
+    original_words = [original_tokens[index] for index in original_word_positions]
+    candidate_words = _tokenize_words(candidate)
+
+    matcher = SequenceMatcher(a=original_words, b=candidate_words, autojunk=False)
+    corrected_words = list(original_words)
 
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
-        before = original_tokens[i1:i2]
-        after = candidate_tokens[j1:j2]
-        if tag == "equal":
-            result.extend(after)
-        elif tag == "replace":
-            if _accept_word_hunk(before, after):
-                result.extend(after)
-            else:
-                result.extend(before)
-        elif tag == "delete":
-            result.extend(before)
-        elif tag == "insert":
+        if tag != "replace":
+            # Insertions/deletions are not spelling-only substitutions.
             continue
+        before = original_words[i1:i2]
+        after = candidate_words[j1:j2]
+        if len(before) != len(after):
+            continue
+        for offset, (old_word, new_word) in enumerate(zip(before, after)):
+            if _accept_word_change(old_word, new_word):
+                corrected_words[i1 + offset] = new_word
 
-    if len(result) != len(original_tokens):
-        return original
+    for position, corrected_word in zip(original_word_positions, corrected_words):
+        original_tokens[position] = corrected_word
 
-    separators = _split_original_separators(original, original_tokens)
-    if len(separators) != len(result) + 1:
+    separators = _split_original_separators(original, _tokenize_for_guard(original))
+    if len(separators) != len(original_tokens) + 1:
         return original
-    return "".join(separators[index] + token for index, token in enumerate(result)) + separators[-1]
+    return "".join(
+        separators[index] + token for index, token in enumerate(original_tokens)
+    ) + separators[-1]
 
 
 def validate_correction(original: str, candidate: str) -> str:
@@ -276,7 +278,10 @@ class LocalCorrector:
                     corrected.append(chunk)
                     continue
                 candidate = self._correct_chunk(chunk)
-                corrected.append(validate_correction(chunk, candidate))
+                log_event("CORRECTION_MODEL_RESULT", f"changed={candidate.strip() != chunk.strip()} input_characters={len(chunk)} output_characters={len(candidate)}")
+                validated = validate_correction(chunk, candidate)
+                log_event("CORRECTION_VALIDATION_RESULT", f"changed={validated != chunk} model_changed={candidate.strip() != chunk.strip()}")
+                corrected.append(validated)
             combined = "".join(corrected)
             restored = _restore_protected(combined, protected)
             return validate_correction(text, restored)
