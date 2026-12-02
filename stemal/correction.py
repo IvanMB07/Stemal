@@ -183,7 +183,7 @@ def _validate_word_level_changes(original: str, candidate: str) -> str:
         index for index, token in enumerate(original_tokens) if token.isalnum()
     ]
     original_words = [original_tokens[index] for index in original_word_positions]
-    candidate_words = re.findall(r"\\w+", candidate, flags=re.UNICODE)
+    candidate_words = re.findall(r"\w+", candidate, flags=re.UNICODE)
 
     matcher = SequenceMatcher(a=original_words, b=candidate_words, autojunk=False)
     corrected_words = list(original_words)
