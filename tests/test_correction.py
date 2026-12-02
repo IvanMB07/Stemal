@@ -1,30 +1,80 @@
 import pytest
+
 from stemal.correction import CorrectionError, SYSTEM_PROMPT, validate_correction
+
 
 @pytest.mark.parametrize("value", ["", "   ", "\n", "\t", " \n\t "])
 def test_whitespace_only_input_is_preserved_even_if_model_output_is_empty(value):
     assert validate_correction(value, "") == value
 
+
 def test_prompt_is_spanish_and_spelling_only():
-    assert "español" in SYSTEM_PROMPT and "No reformules" in SYSTEM_PROMPT
+    assert "ortográficos" in SYSTEM_PROMPT
+    assert "No reescribas" in SYSTEM_PROMPT
+    assert "Si no hay errores claros" in SYSTEM_PROMPT
+    assert "No corrijas gramática" in SYSTEM_PROMPT
+    assert "no conviertas «habían muchas personas» en «había muchas personas»" in SYSTEM_PROMPT
+
 
 def test_boundary_whitespace_is_preserved():
     assert validate_correction("  holaa  \n", "Hola") == "  Hola  \n"
 
-def test_line_structure_change_is_rejected():
-    with pytest.raises(CorrectionError, match="líneas"):
-        validate_correction("uno\ndos", "uno dos")
 
-def test_tab_structure_change_is_rejected():
-    with pytest.raises(CorrectionError, match="tabulaciones"):
-        validate_correction("uno\tdos", "uno dos")
+def test_line_breaks_are_preserved_when_model_returns_spaces():
+    assert validate_correction("uno\ndos", "uno dos") == "uno\ndos"
 
-def test_large_rewrite_is_rejected():
-    with pytest.raises(CorrectionError, match="demasiado"):
-        validate_correction("Este es un texto largo que debe mantenerse casi igual.", "La vida es maravillosa y diferente.")
+def test_tab_is_preserved_when_model_returns_spaces():
+    assert validate_correction("uno\tdos", "uno dos") == "uno\tdos"
+
+
+def test_spelling_fix_survives_whitespace_formatting_change():
+    assert validate_correction(
+        "Primera linea\tSegunda linea dificil.",
+        "Primera línea Segunda línea difícil.",
+    ) == "Primera línea\tSegunda línea difícil."
+
+
+def test_word_insertion_or_deletion_is_reverted_locally():
+    assert validate_correction("Hola mundo", "Hola querido mundo") == "Hola mundo"
+
+
+def test_punctuation_only_change_is_reverted_without_rejecting_text():
+    assert validate_correction("Hola, mundo.", "Hola mundo!") == "Hola, mundo."
+
+
+def test_unrelated_word_replacement_is_reverted_locally():
+    assert validate_correction("examen", "película") == "examen"
+
+
+def test_valid_typo_fix_survives_an_unrelated_unsafe_word_change():
+    assert validate_correction(
+        "Holaa, mañana tengo examen.",
+        "Hola, mañana tengo película.",
+    ) == "Hola, mañana tengo examen."
+
 
 def test_small_typo_is_accepted():
     assert validate_correction("Holaa mundo", "Hola mundo") == "Hola mundo"
+
+
+@pytest.mark.parametrize(
+    ("original", "corrected"),
+    [
+        ("estube", "estuve"),
+        ("havian", "habían"),
+        ("miercoles", "miércoles"),
+        ("dificil", "difícil"),
+        ("hizieramos", "hiciéramos"),
+    ],
+)
+def test_common_spanish_spelling_fixes_pass_conservative_guard(original, corrected):
+    assert validate_correction(original, corrected) == corrected
+
+
+def test_correct_text_can_be_returned_unchanged():
+    value = "Mañana tengo que levantarme temprano para ir a clase."
+    assert validate_correction(value, value) == value
+
 
 def test_empty_model_output_is_rejected_for_nonempty_input():
     with pytest.raises(CorrectionError, match="vacía"):

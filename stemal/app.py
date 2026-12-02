@@ -142,8 +142,8 @@ class StemalApp:
         stage = "CAPTURE_BEGIN"
         log_event(stage)
         try:
-            control, original = capture_selection()
-            log_event("CAPTURE_OK", f"characters={len(original)}")
+            control, original, capture_method = capture_selection()
+            log_event("CAPTURE_OK", f"characters={len(original)} method={capture_method}")
             stage = "MODEL_LOAD_BEGIN"
             log_event(stage)
             if self.corrector is None:
@@ -157,7 +157,7 @@ class StemalApp:
             log_event("CORRECTION_OK", f"changed={corrected != original} characters={len(corrected)}")
             stage = "REPLACEMENT_BEGIN"
             log_event(stage)
-            result = replace_selection(original, corrected, control)
+            result = replace_selection(original, corrected, control, capture_method)
             log_event("REPLACEMENT_OK", f"method={result}")
         except Exception as exc:
             log_event(f"{stage}_FAILED", repr(exc))
