@@ -2,91 +2,86 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes
-import threading
+import sys
+from collections.abc import Callable
 
-MOD_ALT, MOD_CONTROL = 0x0001, 0x0002
+from PySide6.QtCore import QAbstractNativeEventFilter
+
+MOD_ALT = 0x0001
+MOD_CONTROL = 0x0002
+MOD_NOREPEAT = 0x4000
 VK_A = 0x41
 WM_HOTKEY = 0x0312
-WM_QUIT = 0x0012
+HOTKEY_ID = 1
 
 
-class GlobalHotkey:
-    """Owns the Ctrl+Alt+A registration and message loop on one thread."""
+class GlobalHotkey(QAbstractNativeEventFilter):
+    """Register Ctrl+Alt+A on the Qt thread and receive WM_HOTKEY via Qt.
 
-    def __init__(self, callback):
+    This mirrors Stet's in-process Windows fallback. RegisterHotKey(None, ...)
+    posts WM_HOTKEY to the registering thread, whose message queue is pumped by
+    Qt; a separate Python GetMessage loop is deliberately not created.
+    """
+
+    def __init__(self, callback: Callable[[], None], on_error: Callable[[str], None] | None = None):
+        super().__init__()
         self.callback = callback
-        self.thread = None
-        self.ready = threading.Event()
-        self.error = None
+        self.on_error = on_error
+        self._registered = False
         self._user32 = None
 
-    def start(self):
-        if self.thread and self.thread.is_alive():
+    def start(self) -> None:
+        if sys.platform != "win32":
+            raise RuntimeError("Stemal solo está disponible en Windows.")
+        if self._registered:
             return
-        self.thread = threading.Thread(target=self._run, name="StemalHotkey", daemon=True)
-        self.thread.start()
-        if not self.ready.wait(5):
-            raise RuntimeError("Windows no confirmó el registro del atajo Ctrl+Alt+A en 5 segundos.")
-        if self.error:
-            raise RuntimeError(f"No se pudo activar Ctrl+Alt+A: {self.error}") from self.error
 
-    def _run(self):
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.RegisterHotKey.argtypes = (
+            ctypes.wintypes.HWND,
+            ctypes.c_int,
+            ctypes.wintypes.UINT,
+            ctypes.wintypes.UINT,
+        )
+        user32.RegisterHotKey.restype = ctypes.wintypes.BOOL
+        user32.UnregisterHotKey.argtypes = (ctypes.wintypes.HWND, ctypes.c_int)
+        user32.UnregisterHotKey.restype = ctypes.wintypes.BOOL
+
+        modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT
+        if not user32.RegisterHotKey(None, HOTKEY_ID, modifiers, VK_A):
+            code = ctypes.get_last_error()
+            if code == 1409:
+                raise RuntimeError("Ctrl+Alt+A ya está registrado por otra aplicación.")
+            raise OSError(code, "RegisterHotKey ha fallado.")
+
+        self._user32 = user32
+        self._registered = True
+
+    def nativeEventFilter(self, event_type, message):
         try:
-            user32 = ctypes.WinDLL("user32", use_last_error=True)
-            self._user32 = user32
-            user32.PeekMessageW.argtypes = (
-                ctypes.POINTER(ctypes.wintypes.MSG), ctypes.c_void_p,
-                ctypes.wintypes.UINT, ctypes.wintypes.UINT, ctypes.wintypes.UINT,
-            )
-            user32.PeekMessageW.restype = ctypes.wintypes.BOOL
-            user32.RegisterHotKey.argtypes = (
-                ctypes.c_void_p, ctypes.c_int, ctypes.c_uint, ctypes.c_uint,
-            )
-            user32.RegisterHotKey.restype = ctypes.wintypes.BOOL
-            user32.GetMessageW.argtypes = (
-                ctypes.POINTER(ctypes.wintypes.MSG), ctypes.c_void_p,
-                ctypes.wintypes.UINT, ctypes.wintypes.UINT,
-            )
-            user32.GetMessageW.restype = ctypes.c_int
-            user32.UnregisterHotKey.argtypes = (ctypes.c_void_p, ctypes.c_int)
-            user32.UnregisterHotKey.restype = ctypes.wintypes.BOOL
-
-            # Force creation of this thread's message queue before registration.
-            msg = ctypes.wintypes.MSG()
-            user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
-
-            if not user32.RegisterHotKey(None, 1, MOD_CONTROL | MOD_ALT, VK_A):
-                code = ctypes.get_last_error()
-                if code == 1409:
-                    raise RuntimeError("Ctrl+Alt+A ya está registrado por otra aplicación.")
-                raise OSError(code, "RegisterHotKey ha fallado.")
-
-            self.ready.set()
-            while True:
-                result = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
-                if result == -1:
-                    raise OSError(ctypes.get_last_error(), "GetMessageW ha fallado.")
-                if result == 0:
-                    break
-                if msg.message == WM_HOTKEY and msg.wParam == 1:
-                    try:
-                        self.callback()
-                    except Exception:
-                        # Keep the native message loop alive; application errors
-                        # are reported by the processing worker.
-                        continue
+            event_name = bytes(event_type)
+            if event_name not in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
+                return False, 0
+            msg = ctypes.wintypes.MSG.from_address(int(message))
+            if msg.message != WM_HOTKEY or msg.wParam != HOTKEY_ID:
+                return False, 0
+            try:
+                self.callback()
+            except Exception as exc:
+                if self.on_error:
+                    self.on_error(f"No se pudo iniciar la corrección: {exc}")
+            return True, 0
         except Exception as exc:
-            self.error = exc
-            self.ready.set()
-        finally:
-            if self._user32 is not None:
-                try:
-                    self._user32.UnregisterHotKey(None, 1)
-                except Exception:
-                    pass
+            if self.on_error:
+                self.on_error(f"Error al procesar el atajo global: {exc}")
+            return False, 0
 
-    def stop(self):
-        if self.thread and self.thread.is_alive() and self._user32 is not None:
-            thread_id = self.thread.ident
-            if thread_id:
-                ctypes.windll.user32.PostThreadMessageW(thread_id, WM_QUIT, 0, 0)
+    def stop(self) -> None:
+        if not self._registered:
+            return
+        try:
+            if self._user32 is not None:
+                self._user32.UnregisterHotKey(None, HOTKEY_ID)
+        finally:
+            self._registered = False
+            self._user32 = None
