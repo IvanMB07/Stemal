@@ -1,0 +1,115 @@
+from __future__ import annotations
+import sys
+import threading
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QDialog, QVBoxLayout, QLabel, QLineEdit, QPushButton, QCheckBox, QFileDialog, QStyle
+from .config import load_settings, save_settings
+from .correction import LocalCorrector
+from .hotkey import GlobalHotkey
+from .windows_text import capture_selection, replace_selection
+
+class Bridge(QObject):
+    error = Signal(str)
+
+class SettingsDialog(QDialog):
+    def __init__(self, settings, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Stemal · Ajustes")
+        self.setMinimumWidth(440)
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Atajo global"))
+        self.hotkey = QLineEdit(settings.hotkey)
+        self.hotkey.setReadOnly(True)
+        layout.addWidget(self.hotkey)
+        layout.addWidget(QLabel("Ruta del modelo GGUF"))
+        self.model = QLineEdit(settings.model_path)
+        browse = QPushButton("Seleccionar modelo…")
+        browse.clicked.connect(self._browse)
+        layout.addWidget(self.model)
+        layout.addWidget(browse)
+        self.startup = QCheckBox("Iniciar Stemal al iniciar Windows")
+        self.startup.setChecked(settings.start_with_windows)
+        layout.addWidget(self.startup)
+        save = QPushButton("Guardar")
+        save.clicked.connect(self.accept)
+        layout.addWidget(save)
+    def _browse(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Seleccionar modelo GGUF", "", "Modelos GGUF (*.gguf)")
+        if path: self.model.setText(path)
+    def values(self, old):
+        old.model_path = self.model.text().strip()
+        old.start_with_windows = self.startup.isChecked()
+        return old
+
+class StemalApp:
+    def __init__(self, app):
+        self.app = app
+        self.settings = load_settings()
+        self.corrector = None
+        self.busy = False
+        self.bridge = Bridge()
+        self.bridge.error.connect(self.show_error)
+        icon = app.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
+        self.tray = QSystemTrayIcon(icon, app)
+        menu = QMenu()
+        settings_action = QAction("Ajustes", menu)
+        settings_action.triggered.connect(self.open_settings)
+        quit_action = QAction("Salir", menu)
+        quit_action.triggered.connect(app.quit)
+        menu.addAction(settings_action)
+        menu.addSeparator()
+        menu.addAction(quit_action)
+        self.tray.setContextMenu(menu)
+        self.tray.setToolTip("Stemal · Corrección ortográfica local")
+        self.tray.show()
+        self.hotkey = GlobalHotkey(self.trigger)
+        self.hotkey.start()
+        self._apply_startup()
+    def _apply_startup(self):
+        try:
+            import winreg
+            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, winreg.KEY_SET_VALUE)
+            if self.settings.start_with_windows:
+                command = f'"{sys.executable}" -m stemal' if not getattr(sys, "frozen", False) else f'"{sys.executable}"'
+                winreg.SetValueEx(key, "Stemal", 0, winreg.REG_SZ, command)
+            else:
+                try: winreg.DeleteValue(key, "Stemal")
+                except FileNotFoundError: pass
+            winreg.CloseKey(key)
+        except OSError as exc:
+            self.bridge.error.emit(f"No se pudo actualizar el inicio con Windows: {exc}")
+    def open_settings(self):
+        dialog = SettingsDialog(self.settings)
+        if dialog.exec():
+            self.settings = dialog.values(self.settings)
+            save_settings(self.settings)
+            self.corrector = None
+            self._apply_startup()
+    def trigger(self):
+        if self.busy: return
+        self.busy = True
+        threading.Thread(target=self._process, daemon=True).start()
+    def _process(self):
+        try:
+            control, original = capture_selection()
+            if self.corrector is None:
+                if not self.settings.model_path:
+                    raise RuntimeError("Configura primero la ruta del modelo GGUF en Ajustes.")
+                self.corrector = LocalCorrector(self.settings.model_path)
+            corrected = self.corrector.correct(original)
+            replace_selection(original, corrected, control)
+        except Exception as exc:
+            self.bridge.error.emit(str(exc))
+        finally:
+            self.busy = False
+    def show_error(self, message):
+        self.tray.showMessage("Stemal", message, QSystemTrayIcon.MessageIcon.Warning, 4500)
+
+def main():
+    if sys.platform != "win32":
+        raise SystemExit("Stemal solo está disponible en Windows.")
+    app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
+    StemalApp(app)
+    sys.exit(app.exec())

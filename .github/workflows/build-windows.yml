@@ -1,0 +1,29 @@
+name: Windows build
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt pyinstaller
+      - name: Run tests
+        run: python -m pytest -q
+      - name: Build executable
+        run: pyinstaller --noconfirm --clean --windowed --name Stemal --collect-all uiautomation --collect-all llama_cpp run_stemal.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Stemal-Windows
+          path: dist/Stemal/
+          if-no-files-found: error

@@ -1,46 +1,32 @@
 # Stemal
 
-Minimal, privacy-focused local spelling correction for Windows, derived from Stet.
+Stemal is a minimal Windows tray application for local, strict Spanish spelling correction.
 
-## Product goal
+## Current implementation
 
-Stemal provides one silent spelling-correction workflow:
+- Global shortcut: Ctrl+Alt+A.
+- GGUF model selected by path in settings; loaded lazily on first correction.
+- Local inference through llama-cpp-python.
+- Text selection read through Windows UI Automation.
+- Replacement sent as Unicode keyboard input to the original focused control. There is no clipboard code path or clipboard fallback.
+- No text history or persistent text logging.
+- Tray menu with settings and exit; startup preference stored in the per-user Windows Run registry key.
 
-1. Select text in a supported Windows application.
-2. Press `Ctrl + Alt + A`.
-3. Stemal corrects spelling locally in Spanish.
-4. The corrected text replaces the selection without a success notification.
+## Run from source
 
-The application should remain discreet and avoid collecting the text it processes.
+Python 3.11 on Windows is required.
 
-## Scope of version 1.0
+```powershell
+py -3.11 -m venv .venv
+.\\.venv\\Scripts\\Activate.ps1
+python -m pip install -r requirements-dev.txt
+python -m stemal
+```
 
-- Windows only.
-- One global shortcut: `Ctrl + Alt + A`.
-- One correction mode: strict spelling-only correction.
-- Spanish only.
-- Preserve paragraphs, line breaks, lists and text structure.
-- Local GGUF model selected by file path in basic settings.
-- Initial intended model: `Gemma 4 E2B IT UD Q4_K_XL`.
-- No clipboard fallback.
-- No success notifications, chat, alternate modes, profiles, templates, history, undo, accounts, telemetry or persistent logs.
-- Discreet, specific error notifications.
-- Minimal system-tray interface.
-- Basic settings: shortcut, GGUF model path and start with Windows.
-- Start with Windows enabled by default.
+Configure the path to a compatible GGUF model in Ajustes. The first model load can take time.
 
-## Development principles
+## Known limitations
 
-- Reuse the original Stet implementation where technically appropriate.
-- Verify dependencies before removing modules.
-- Keep the original Stet source and its license notices traceable.
-- Never commit model weights, secrets, generated binaries or user correction content.
-- Verify behavior with automated tests and real Windows application tests.
+UI Automation support varies by target application. Stemal fails with an error when the focused control does not expose a single readable selection. Replacement rechecks the focused window and selected text before typing; it does not attempt a clipboard fallback. Unicode SendInput and UI Automation interoperability still require validation on real Windows applications. The initial implementation has not yet been validated against the target Gemma GGUF or packaged on Windows.
 
-## Project status
-
-Requirements are captured in [docs/requirements/v1.0.md](docs/requirements/v1.0.md). Architecture and implementation decisions remain subject to inspection and approval.
-
-## License
-
-This project is derived from Stet. Its licensing and retained third-party notices must be reviewed before redistribution. See [NOTICE.md](NOTICE.md).
+The shortcut is currently fixed to Ctrl+Alt+A. The startup option writes to the current user's Windows Run registry key.
