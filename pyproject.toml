@@ -6,7 +6,7 @@ name = "stemal"
 version = "0.2.0"
 description = "Minimal local Spanish spelling correction for Windows"
 requires-python = ">=3.11,<3.13"
-dependencies = ["PySide6>=6.8,<7", "uiautomation>=2.0.20,<3", "llama-cpp-python>=0.3.8,<0.4", "pyperclip>=1.9,<2"]
+dependencies = ["PySide6>=6.8,<7", "uiautomation>=2.0.20,<3", "llama-cpp-python>=0.3.25,<0.4", "pyperclip>=1.9,<2"]
 [project.scripts]
 stemal = "stemal.app:main"
 [tool.setuptools.packages.find]
