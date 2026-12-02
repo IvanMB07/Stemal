@@ -76,3 +76,66 @@ def test_selection_identity_requires_same_window_and_exact_text(monkeypatch):
     assert wt._selection_is_unchanged(123, "selected") is True
     assert wt._selection_is_unchanged(456, "selected") is False
     assert wt._selection_is_unchanged(123, "different") is False
+
+
+def test_clipboard_capture_restores_previous_text(monkeypatch):
+    from stemal import windows_text as wt
+
+    clipboard_values = iter(["clipboard anterior", "texto seleccionado"])
+    restored = []
+    monkeypatch.setattr(wt, "_foreground_window", lambda: 123)
+    monkeypatch.setattr(wt, "_is_terminal_window", lambda hwnd: False)
+    monkeypatch.setattr(wt, "_clipboard_text", lambda: next(clipboard_values))
+    monkeypatch.setattr(wt, "_clipboard_set", restored.append)
+    monkeypatch.setattr(wt, "_send_copy_chord", lambda terminal=False: None)
+    monkeypatch.setattr(wt.time, "sleep", lambda delay: None)
+
+    assert wt._copy_selection_via_clipboard(123) == "texto seleccionado"
+    assert restored == ["", "clipboard anterior"]
+
+
+def test_clipboard_capture_rejects_changed_selection_and_restores(monkeypatch):
+    import pytest
+    from stemal import windows_text as wt
+
+    clipboard_values = iter(["previous", "different selection"])
+    restored = []
+    monkeypatch.setattr(wt, "_foreground_window", lambda: 123)
+    monkeypatch.setattr(wt, "_is_terminal_window", lambda hwnd: False)
+    monkeypatch.setattr(wt, "_clipboard_text", lambda: next(clipboard_values))
+    monkeypatch.setattr(wt, "_clipboard_set", restored.append)
+    monkeypatch.setattr(wt, "_send_copy_chord", lambda terminal=False: None)
+    monkeypatch.setattr(wt.time, "sleep", lambda delay: None)
+
+    with pytest.raises(RuntimeError, match="selección ha cambiado"):
+        wt._copy_selection_via_clipboard(123, expected="expected")
+    assert restored == ["", "previous"]
+
+
+def test_terminal_copy_does_not_clear_existing_clipboard(monkeypatch):
+    from stemal import windows_text as wt
+
+    clipboard_values = iter(["previous", "copied terminal selection"])
+    writes = []
+    chords = []
+    monkeypatch.setattr(wt, "_foreground_window", lambda: 123)
+    monkeypatch.setattr(wt, "_is_terminal_window", lambda hwnd: True)
+    monkeypatch.setattr(wt, "_clipboard_text", lambda: next(clipboard_values))
+    monkeypatch.setattr(wt, "_clipboard_set", writes.append)
+    monkeypatch.setattr(wt, "_send_copy_chord", lambda terminal=False: chords.append(terminal))
+    monkeypatch.setattr(wt.time, "sleep", lambda delay: None)
+
+    assert wt._copy_selection_via_clipboard(123) == "copied terminal selection"
+    assert chords == [True]
+    assert writes == ["previous"]
+
+
+def test_clipboard_capture_replacement_rechecks_selection(monkeypatch):
+    from stemal import windows_text as wt
+
+    calls = []
+    monkeypatch.setattr(wt, "_copy_selection_via_clipboard", lambda hwnd, expected: calls.append((hwnd, expected)))
+    monkeypatch.setattr(wt, "_paste_clipboard_text", lambda text: calls.append(("paste", text)))
+
+    assert wt.replace_selection("selected", "corrected", 123, "clipboard") == "clipboard_capture_and_paste"
+    assert calls == [(123, "selected"), ("paste", "corrected")]
