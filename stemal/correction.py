@@ -96,48 +96,83 @@ def _split_chunks(text: str, max_words: int = 120) -> list[str]:
     return chunks
 
 
-def _word_edges(token: str) -> tuple[str, str, str]:
-    """Return leading punctuation, alphanumeric core and trailing punctuation."""
-    start = 0
-    while start < len(token) and not token[start].isalnum():
-        start += 1
-    end = len(token)
-    while end > start and not token[end - 1].isalnum():
-        end -= 1
-    return token[:start], token[start:end], token[end:]
+def _edit_distance(left: str, right: str) -> int:
+    """Levenshtein distance for short word-level correction candidates."""
+    if left == right:
+        return 0
+    if not left:
+        return len(right)
+    if not right:
+        return len(left)
+    previous = list(range(len(right) + 1))
+    for i, char_left in enumerate(left, 1):
+        current = [i]
+        for j, char_right in enumerate(right, 1):
+            current.append(min(
+                current[-1] + 1,
+                previous[j] + 1,
+                previous[j - 1] + (char_left != char_right),
+            ))
+        previous = current
+    return previous[-1]
 
 
-def _validate_word_level_changes(original: str, candidate: str) -> None:
-    """Reject token insertion/deletion, punctuation edits and unrelated rewrites."""
-    original_parts = re.split(r"(\s+)", original)
-    candidate_parts = re.split(r"(\s+)", candidate)
+def _tokenize_for_guard(text: str) -> list[str]:
+    """Keep words, whitespace and punctuation as independently comparable units."""
+    return re.findall(r"\w+|\s+|[^\w\s]", text, flags=re.UNICODE)
 
-    if len(original_parts) != len(candidate_parts):
-        raise CorrectionError("La respuesta añade o elimina palabras o espacios; se ha descartado.")
 
-    for before, after in zip(original_parts, candidate_parts):
-        if before.isspace():
-            if before != after:
-                raise CorrectionError("La respuesta altera los espacios o saltos de línea.")
+def _accept_word_hunk(original: list[str], candidate: list[str]) -> bool:
+    original_words = [token for token in original if token.isalnum()]
+    candidate_words = [token for token in candidate if token.isalnum()]
+
+    # Punctuation-only edits are outside spelling-only scope.
+    if original_words == candidate_words:
+        return False
+
+    # Only small, local word corrections are accepted. Multi-word rewrites,
+    # additions and deletions are rejected at this hunk, not for the whole text.
+    if not (1 <= len(original_words) <= 2 and 1 <= len(candidate_words) <= 2):
+        return False
+
+    before = "".join(original_words).replace("'", "").casefold()
+    after = "".join(candidate_words).replace("'", "").casefold()
+    if not before or not after or before.isdigit() or original_words[0].isupper():
+        return False
+
+    distance = _edit_distance(before, after)
+    return distance <= 3 or distance <= 0.6 * max(len(before), len(after))
+
+
+def _validate_word_level_changes(original: str, candidate: str) -> str:
+    """Revert suspicious changed hunks while retaining independent safe fixes.
+
+    This follows Stet's Spelling Only hunk-guard principle: an unsafe word
+    remains unchanged without discarding independent valid corrections.
+    """
+    original_tokens = _tokenize_for_guard(original)
+    candidate_tokens = _tokenize_for_guard(candidate)
+    matcher = SequenceMatcher(a=original_tokens, b=candidate_tokens, autojunk=False)
+    result: list[str] = []
+
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        before = original_tokens[i1:i2]
+        after = candidate_tokens[j1:j2]
+        if tag == "equal":
+            result.extend(after)
+        elif tag == "replace":
+            if _accept_word_hunk(before, after):
+                result.extend(after)
+            else:
+                result.extend(before)
+        elif tag == "delete":
+            # A spelling-only pass must not remove user content.
+            result.extend(before)
+        elif tag == "insert":
+            # A spelling-only pass must not invent new user content.
             continue
 
-        before_prefix, before_word, before_suffix = _word_edges(before)
-        after_prefix, after_word, after_suffix = _word_edges(after)
-
-        if (before_prefix, before_suffix) != (after_prefix, after_suffix):
-            raise CorrectionError("La respuesta altera la puntuación; se ha descartado.")
-        if not before_word or not after_word or before_word == after_word:
-            if before != after:
-                raise CorrectionError("La respuesta altera un elemento que no es una palabra.")
-            continue
-
-        similarity = SequenceMatcher(
-            a=before_word.casefold(),
-            b=after_word.casefold(),
-            autojunk=False,
-        ).ratio()
-        if similarity < 0.65 or abs(len(before_word) - len(after_word)) > 2:
-            raise CorrectionError("La respuesta cambia una palabra demasiado; se ha descartado.")
+    return "".join(result)
 
 
 def validate_correction(original: str, candidate: str) -> str:
@@ -154,8 +189,8 @@ def validate_correction(original: str, candidate: str) -> str:
     if body.count("\t") != candidate_body.count("\t"):
         raise CorrectionError("La respuesta altera las tabulaciones.")
 
-    _validate_word_level_changes(body, candidate_body)
-    return leading + candidate_body + trailing
+    safe_body = _validate_word_level_changes(body, candidate_body)
+    return leading + safe_body + trailing
 
 
 class LocalCorrector:
