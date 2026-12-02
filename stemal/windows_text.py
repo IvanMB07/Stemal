@@ -166,7 +166,7 @@ def _send_copy_chord(terminal=False):
     # The global shortcut itself is Ctrl+Alt+A. WM_HOTKEY may arrive before
     # the physical Alt key-up, so wait briefly and then explicitly release
     # any conflicting physical modifiers before injecting Ctrl+C.
-    conflicting = (VK_ALT := VK_MENU, VK_LWIN, VK_RWIN) if terminal else (
+    conflicting = (VK_MENU, VK_LWIN, VK_RWIN) if terminal else (
         VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN
     )
     deadline = time.monotonic() + MODIFIER_RELEASE_TIMEOUT
