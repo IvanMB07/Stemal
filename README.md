@@ -8,7 +8,7 @@ Stemal is a minimal Windows tray application for local, strict Spanish spelling 
 - GGUF model selected by path in settings; loaded lazily on first correction.
 - Local inference through llama-cpp-python.
 - Text selection read through Windows UI Automation.
-- Replacement sent as Unicode keyboard input to the original focused control. There is no clipboard code path or clipboard fallback.
+- Replacement sent as Unicode keyboard input to the original focused control. There is no clipboard-based capture. Replacement uses direct Unicode input first and a guarded clipboard fallback only if Windows rejects the direct insertion before sending any key; the previous clipboard text is restored best-effort.
 - No text history or persistent text logging.
 - Tray menu with settings and exit; startup preference stored in the per-user Windows Run registry key.
 
@@ -30,3 +30,8 @@ Configure the path to a compatible GGUF model in Ajustes. The first model load c
 UI Automation support varies by target application. Stemal fails with an error when the focused control does not expose a single readable selection. Replacement rechecks the focused window and selected text before typing; it does not attempt a clipboard fallback. Unicode SendInput and UI Automation interoperability still require validation on real Windows applications. The initial implementation has not yet been validated against the target Gemma GGUF or packaged on Windows.
 
 The shortcut is currently fixed to Ctrl+Alt+A. The startup option writes to the current user's Windows Run registry key.
+
+
+## Test suite
+
+Run `python -m pytest --cov=stemal --cov-report=term-missing` to execute unit tests and inspect line coverage. Tests cover correction-output guards, model adapter behavior, settings persistence, Win32 keyboard-event layout, UTF-16 surrogate encoding and replacement fallback decisions. Windows UI Automation, real clipboard behavior and the actual GGUF still require end-to-end testing on Windows.
