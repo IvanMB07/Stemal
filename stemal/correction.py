@@ -144,6 +144,11 @@ def _tokenize_for_guard(text: str) -> list[str]:
     return re.findall(r"\w+|[^\w\s]", text, flags=re.UNICODE)
 
 
+def _tokenize_words(text: str) -> list[str]:
+    """Extract Unicode word tokens from model output."""
+    return re.findall(r"\w+", text, flags=re.UNICODE)
+
+
 def _split_original_separators(text: str, tokens: list[str]) -> list[str]:
     """Return the exact whitespace gaps surrounding the original tokens."""
     matches = list(re.finditer(r"\w+|[^\w\s]", text, flags=re.UNICODE))
@@ -183,7 +188,7 @@ def _validate_word_level_changes(original: str, candidate: str) -> str:
         index for index, token in enumerate(original_tokens) if token.isalnum()
     ]
     original_words = [original_tokens[index] for index in original_word_positions]
-    candidate_words = re.findall(r"\w+", candidate, flags=re.UNICODE)
+    candidate_words = _tokenize_words(candidate)
 
     matcher = SequenceMatcher(a=original_words, b=candidate_words, autojunk=False)
     corrected_words = list(original_words)
