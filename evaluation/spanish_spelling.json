@@ -189,6 +189,6 @@
     "id": "structure_02",
     "category": "format",
     "input": "Primera linea\tSegunda linea con un error: dificil.",
-    "expected": "Primera linea\tSegunda linea con un error: difícil."
+    "expected": "Primera línea\tSegunda línea con un error: difícil."
   }
 ]
