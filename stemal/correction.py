@@ -4,6 +4,8 @@ import re
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from .diagnostics import log_event
+
 SYSTEM_PROMPT = """Eres Stemal, un corrector de errores ortográficos y de escritura, con especialización en español de España (es-ES).
 
 Tu única tarea es corregir errores claros e inequívocos de escritura. Modifica únicamente las palabras que contengan un error y conserva todo lo demás.
@@ -276,7 +278,10 @@ class LocalCorrector:
                     corrected.append(chunk)
                     continue
                 candidate = self._correct_chunk(chunk)
-                corrected.append(validate_correction(chunk, candidate))
+                log_event("CORRECTION_MODEL_RESULT", f"changed={candidate.strip() != chunk.strip()} input_characters={len(chunk)} output_characters={len(candidate)}")
+                validated = validate_correction(chunk, candidate)
+                log_event("CORRECTION_VALIDATION_RESULT", f"changed={validated != chunk} model_changed={candidate.strip() != chunk.strip()}")
+                corrected.append(validated)
             combined = "".join(corrected)
             restored = _restore_protected(combined, protected)
             return validate_correction(text, restored)
