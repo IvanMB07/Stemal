@@ -2,7 +2,7 @@ from __future__ import annotations
 import sys
 import threading
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QDialog, QVBoxLayout, QLabel, QLineEdit, QPushButton, QCheckBox, QFileDialog, QStyle
 from pathlib import Path
 from .config import load_settings, save_settings, build_startup_command
@@ -52,7 +52,9 @@ class StemalApp:
         self._work_lock = threading.Lock()
         self.bridge = Bridge()
         self.bridge.error.connect(self.show_error)
-        icon = app.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
+        icon_path = Path(__file__).resolve().parent / "assets" / "stemal.svg"
+        icon = QIcon(str(icon_path)) if icon_path.is_file() else app.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
+        app.setWindowIcon(icon)
         self.tray = QSystemTrayIcon(icon, app)
         menu = QMenu()
         settings_action = QAction("Ajustes", menu)
@@ -123,5 +125,5 @@ def main():
         return
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
-    StemalApp(app)
+    stemal = StemalApp(app)  # Keep tray, hotkey and signal bridge alive for the event loop.
     sys.exit(app.exec())
