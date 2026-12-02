@@ -151,7 +151,7 @@ def validate_correction(original: str, candidate: str) -> str:
     _, candidate_body, _ = _boundary(candidate)
     if body.count("\n") != candidate_body.count("\n") or body.count("\r") != candidate_body.count("\r"):
         raise CorrectionError("La respuesta altera la estructura de líneas.")
-    if body.count("\\t") != candidate_body.count("\\t"):
+    if body.count("\t") != candidate_body.count("\t"):
         raise CorrectionError("La respuesta altera las tabulaciones.")
 
     _validate_word_level_changes(body, candidate_body)
