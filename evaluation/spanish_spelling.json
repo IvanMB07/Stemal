@@ -147,7 +147,7 @@
     "id": "format_03",
     "category": "format",
     "input": "Primer parrafo sin errores.\n\nSegundo parrafo con una errata: estube.",
-    "expected": "Primer parrafo sin errores.\n\nSegundo parrafo con una errata: estuve."
+    "expected": "Primer párrafo sin errores.\n\nSegundo párrafo con una errata: estuve."
   },
   {
     "id": "protected_01",
