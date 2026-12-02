@@ -9,6 +9,7 @@ from .config import load_settings, save_settings, build_startup_command
 from .correction import LocalCorrector
 from .hotkey import GlobalHotkey
 from .windows_text import capture_selection, replace_selection
+from .instance import acquire_single_instance
 
 class Bridge(QObject):
     error = Signal(str)
@@ -118,6 +119,8 @@ class StemalApp:
 def main():
     if sys.platform != "win32":
         raise SystemExit("Stemal solo está disponible en Windows.")
+    if not acquire_single_instance():
+        return
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     StemalApp(app)
