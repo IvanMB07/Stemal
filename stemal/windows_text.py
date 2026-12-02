@@ -49,7 +49,7 @@ def capture_selection():
         selected=ranges[0].GetText(-1)
         if not selected: raise RuntimeError("Selecciona primero el texto que quieres corregir.")
         if len(selected)>=50000: raise RuntimeError("La selección es demasiado extensa.")
-        return control, selected
+        return int(control.NativeWindowHandle), selected
     finally: _com_uninitialize(state)
 
 def _event(vk=0, scan=0, flags=0):
@@ -88,17 +88,17 @@ def _clipboard_paste_fallback(text):
             try: pyperclip.copy(previous)
             except Exception: pass
 
-def _selection_is_unchanged(control, original):
+def _selection_is_unchanged(original_hwnd, original):
     auto=_uia(); current=auto.GetFocusedControl()
-    if current is None or current.NativeWindowHandle!=control.NativeWindowHandle: return False
+    if current is None or current.NativeWindowHandle!=original_hwnd: return False
     pattern=current.GetTextPattern(); ranges=pattern.GetSelection() if pattern else []
     return bool(ranges and len(ranges)==1 and ranges[0].GetText(-1)==original)
 
-def replace_selection(original, corrected, original_control):
+def replace_selection(original, corrected, original_hwnd):
     if original==corrected: return "unchanged"
     state=_com_initialize()
     try:
-        if not _selection_is_unchanged(original_control,original): raise RuntimeError("La ventana o selección ha cambiado; no se ha modificado el texto.")
+        if not _selection_is_unchanged(original_hwnd,original): raise RuntimeError("La ventana o selección ha cambiado; no se ha modificado el texto.")
         current=_uia().GetFocusedControl(); current.GetTextPattern().GetSelection()[0].Select(); time.sleep(0.025)
         try:
             _send_unicode(corrected); return "direct"
