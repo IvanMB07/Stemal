@@ -7,7 +7,10 @@ from ctypes import wintypes
 INPUT_KEYBOARD = 1
 KEYEVENTF_UNICODE = 0x0004
 KEYEVENTF_KEYUP = 0x0002
-VK_CONTROL, VK_V = 0x11, 0x56
+VK_CONTROL, VK_V, VK_C = 0x11, 0x56, 0x43
+CLIPBOARD_GRACE_SECONDS = 0.05
+CLIPBOARD_POLL_INTERVAL = 0.015
+CLIPBOARD_MAX_POLLS = 40
 ULONG_PTR = ctypes.c_size_t
 
 
@@ -88,6 +91,81 @@ def _get_text_pattern(control, auto):
     return control.GetPattern(auto.PatternId.TextPattern)
 
 
+def _foreground_window():
+    return int(ctypes.WinDLL("user32", use_last_error=True).GetForegroundWindow())
+
+
+def _is_terminal_window(hwnd):
+    """Recognize common Windows terminal window classes before sending copy keys."""
+    if not hwnd:
+        return True
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    name = ctypes.create_unicode_buffer(256)
+    if not user32.GetClassNameW(hwnd, name, len(name)):
+        # Fail closed: do not risk sending Ctrl+C to an unknown console.
+        return True
+    value = name.value.casefold()
+    return any(token in value for token in (
+        "consolewindowclass", "cascadiahostingwindowclass", "cascadia",
+        "windows.ui.core.corewindow", "mintty", "vte",
+    ))
+
+
+def _send_copy_chord(terminal=False):
+    events = [_event(vk=VK_CONTROL)]
+    if terminal:
+        events.append(_event(vk=0x10))  # Shift
+    events.extend((_event(vk=VK_C), _event(vk=VK_C, flags=KEYEVENTF_KEYUP)))
+    if terminal:
+        events.append(_event(vk=0x10, flags=KEYEVENTF_KEYUP))
+    events.append(_event(vk=VK_CONTROL, flags=KEYEVENTF_KEYUP))
+    if _send_inputs(events) != len(events):
+        raise RuntimeError("Windows no ha podido enviar el atajo de copia.")
+
+
+def _clipboard_text():
+    try:
+        import pyperclip
+        return pyperclip.paste()
+    except Exception:
+        return ""
+
+
+def _clipboard_set(text):
+    try:
+        import pyperclip
+        pyperclip.copy(text)
+    except Exception as exc:
+        raise RuntimeError("No se ha podido acceder al portapapeles de Windows.") from exc
+
+
+def _copy_selection_via_clipboard(hwnd, expected=None):
+    """Copy the current selection, returning its text while restoring prior clipboard text."""
+    if _foreground_window() != hwnd:
+        raise RuntimeError("La ventana de destino ha cambiado; no se ha leído el portapapeles.")
+    terminal = _is_terminal_window(hwnd)
+    previous = _clipboard_text()
+    try:
+        if not terminal:
+            _clipboard_set("")
+        _send_copy_chord(terminal=terminal)
+        time.sleep(CLIPBOARD_GRACE_SECONDS)
+        copied = ""
+        for _ in range(CLIPBOARD_MAX_POLLS):
+            time.sleep(CLIPBOARD_POLL_INTERVAL)
+            current = _clipboard_text()
+            if current and (terminal is False or current != previous):
+                copied = current
+                break
+        if not copied:
+            raise RuntimeError("La aplicación no ha proporcionado el texto seleccionado al copiar.")
+        if expected is not None and copied != expected:
+            raise RuntimeError("La selección ha cambiado; no se modificará el texto.")
+        return copied
+    finally:
+        _clipboard_set(previous)
+
+
 def capture_selection():
     state = _com_initialize()
     try:
@@ -95,20 +173,31 @@ def capture_selection():
         control = auto.GetFocusedControl()
         if control is None:
             raise RuntimeError("No se ha encontrado un control enfocado.")
-        pattern = _get_text_pattern(control, auto)
-        if pattern is None:
-            raise RuntimeError("Esta aplicación no permite acceder a la selección mediante accesibilidad.")
-        ranges = pattern.GetSelection()
-        if not ranges or len(ranges) != 1:
-            raise RuntimeError("No se ha podido identificar una única selección de texto.")
-        selected = ranges[0].GetText(-1)
-        if not selected:
-            raise RuntimeError("Selecciona primero el texto que quieres corregir.")
-        if len(selected) >= 50000:
-            raise RuntimeError("La selección es demasiado extensa.")
-        return int(control.NativeWindowHandle), selected
+        hwnd = int(control.NativeWindowHandle or _foreground_window())
+        try:
+            pattern = _get_text_pattern(control, auto)
+            ranges = pattern.GetSelection() if pattern else []
+            if ranges and len(ranges) == 1:
+                selected = ranges[0].GetText(-1)
+                if selected:
+                    if len(selected) >= 50000:
+                        raise RuntimeError("La selección es demasiado extensa.")
+                    return hwnd, selected, "uia"
+        except Exception:
+            # UIA is best-effort; many Electron/Qt controls do not expose TextPattern.
+            pass
     finally:
         _com_uninitialize(state)
+
+    hwnd = _foreground_window()
+    if not hwnd:
+        raise RuntimeError("No se ha encontrado la ventana de destino.")
+    selected = _copy_selection_via_clipboard(hwnd)
+    if not selected:
+        raise RuntimeError("Selecciona primero el texto que quieres corregir.")
+    if len(selected) >= 50000:
+        raise RuntimeError("La selección es demasiado extensa.")
+    return hwnd, selected, "clipboard"
 
 
 def _event(vk=0, scan=0, flags=0):
@@ -183,9 +272,32 @@ def _selection_is_unchanged(original_hwnd, original):
     return bool(ranges and len(ranges) == 1 and ranges[0].GetText(-1) == original)
 
 
-def replace_selection(original, corrected, original_hwnd):
+def _paste_clipboard_text(text):
+    previous = _clipboard_text()
+    try:
+        _clipboard_set(text)
+        events = [
+            _event(vk=VK_CONTROL), _event(vk=VK_V),
+            _event(vk=VK_V, flags=KEYEVENTF_KEYUP),
+            _event(vk=VK_CONTROL, flags=KEYEVENTF_KEYUP),
+        ]
+        if _send_inputs(events) != len(events):
+            raise RuntimeError("Windows no ha permitido pegar el texto corregido.")
+        time.sleep(0.08)
+    finally:
+        _clipboard_set(previous)
+
+
+def replace_selection(original, corrected, original_hwnd, capture_method="uia"):
     if original == corrected:
         return "unchanged"
+    if capture_method == "clipboard":
+        # Re-copy and compare immediately before replacement to ensure the
+        # original app/window still owns the same selection.
+        _copy_selection_via_clipboard(original_hwnd, expected=original)
+        _paste_clipboard_text(corrected)
+        return "clipboard_capture_and_paste"
+
     state = _com_initialize()
     try:
         if not _selection_is_unchanged(original_hwnd, original):
