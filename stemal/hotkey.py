@@ -95,7 +95,7 @@ class GlobalHotkey(QAbstractNativeEventFilter):
         self.on_error = on_error
         self._registered = False
         self._user32 = None
-        self._modifiers, self._vk, self.hotkey = parse_hotkey(hotkey)[0], parse_hotkey(hotkey)[1], parse_hotkey(hotkey)[2]
+        self._modifiers, self._vk, self.hotkey = parse_hotkey(hotkey)
 
     def start(self) -> None:
         log_event("HOTKEY_REGISTER_BEGIN", self.hotkey)
