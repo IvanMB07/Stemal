@@ -18,7 +18,7 @@ def test_parse_hotkey(value, modifiers, vk, canonical):
 
 @pytest.mark.parametrize(
     "value",
-    ["", "a", "ctrl", "ctrl+a+b", "ctrl+ctrl+a", "ctrl+f25", "ctrl+unknown"],
+    ["", "a", "ctrl", "ctrl+a+b", "ctrl+ctrl+a", "ctrl+f12", "ctrl+f25", "ctrl+unknown"],
 )
 def test_rejects_invalid_hotkeys(value):
     with pytest.raises(ValueError):
