@@ -26,7 +26,7 @@ jobs:
       - name: Run tests with coverage
         run: python -m pytest --cov=stemal --cov-report=term-missing --cov-report=xml -q
       - name: Build executable
-        run: pyinstaller --noconfirm --clean --windowed --name Stemal --collect-all uiautomation --collect-all llama_cpp --collect-all pyperclip --add-data "stemal/assets/stemal.svg;stemal/assets" run_stemal.py
+        run: pyinstaller --noconfirm --clean --windowed --name Stemal --collect-submodules llama_cpp --collect-binaries llama_cpp --add-data "stemal/assets/stemal.svg;stemal/assets" run_stemal.py
       - uses: actions/upload-artifact@v4
         with:
           name: Stemal-Windows
