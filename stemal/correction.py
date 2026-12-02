@@ -36,4 +36,4 @@ class LocalCorrector:
             result=self._model.create_chat_completion(messages=[{"role":"system","content":SYSTEM_PROMPT},{"role":"user","content":text}],temperature=0.0,top_p=1.0,max_tokens=max(256,min(4096,len(text)*2)))
             content=result["choices"][0]["message"].get("content") or ""
         except Exception as exc: raise CorrectionError("No se ha podido corregir el texto con el modelo local.") from exc
-        return validate_correction(text,content.strip())
+        return validate_correction(text,content)
