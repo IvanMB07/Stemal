@@ -4,7 +4,7 @@ import sys
 import threading
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QAction, QIcon, QKeySequence
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QDialog, QVBoxLayout, QLabel, QKeySequenceEdit, QPushButton, QCheckBox, QFileDialog, QStyle, QMessageBox
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QDialog, QVBoxLayout, QLabel, QKeySequenceEdit, QLineEdit, QPushButton, QCheckBox, QFileDialog, QStyle, QMessageBox
 from pathlib import Path
 from .config import load_settings, save_settings, build_startup_command
 from .correction import LocalCorrector
@@ -25,7 +25,7 @@ class SettingsDialog(QDialog):
         layout.addWidget(QLabel("Atajo global"))
         self.hotkey = QKeySequenceEdit(self)
         self.hotkey.setMaximumSequenceLength(1)
-        self.hotkey.setKeySequence(QKeySequence(settings.hotkey.replace("+", "+"), QKeySequence.SequenceFormat.PortableText))
+        qt_hotkey = "+".join(part.title() if part in {"ctrl", "alt", "shift", "win"} else part.upper() for part in settings.hotkey.split("+"))\n        self.hotkey.setKeySequence(QKeySequence(qt_hotkey, QKeySequence.SequenceFormat.PortableText))
         layout.addWidget(self.hotkey)
         layout.addWidget(QLabel("Pulsa el campo y registra la combinación que quieras utilizar. Debe incluir al menos un modificador (Ctrl, Alt, Shift o Windows)."))
         layout.addWidget(QLabel("Ruta del modelo GGUF"))
@@ -86,7 +86,7 @@ class StemalApp:
         app.installNativeEventFilter(self.hotkey)
         try:
             self.hotkey.start()
-        except (OSError, RuntimeError) as exc:
+        except (OSError, RuntimeError, ValueError) as exc:
             log_event("HOTKEY_STARTUP_EXCEPTION", repr(exc))
             app.removeNativeEventFilter(self.hotkey)
             self.bridge.error.emit(f"No se pudo activar {self.settings.hotkey}: {exc}")
