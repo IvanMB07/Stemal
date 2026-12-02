@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+.env
+.env.*
+
+# Rust
+/target/
+**/target/
+Cargo.lock
+
+# Local models and inference artifacts
+*.gguf
+*.ggml
+models/
+model/
+llama.cpp/
+backend/
+
+# Runtime data
+*.log
+logs/
+history.jsonl
+*.db
+*.sqlite
+*.sqlite3
+
+# Build and packaging
+build/
+dist/
+*.spec
+*.exe
+*.dll
+*.pyd
+*.whl
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Secrets
+*.pem
+*.key
+secrets/
