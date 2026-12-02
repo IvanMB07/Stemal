@@ -92,7 +92,10 @@ def _get_text_pattern(control, auto):
 
 
 def _foreground_window():
-    return int(ctypes.WinDLL("user32", use_last_error=True).GetForegroundWindow())
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.GetForegroundWindow.argtypes = ()
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    return int(user32.GetForegroundWindow() or 0)
 
 
 def _is_terminal_window(hwnd):
@@ -100,6 +103,10 @@ def _is_terminal_window(hwnd):
     if not hwnd:
         return True
     user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.GetClassNameW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+    user32.GetClassNameW.restype = ctypes.c_int
+    user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
     name = ctypes.create_unicode_buffer(256)
     if not user32.GetClassNameW(hwnd, name, len(name)):
         return True
