@@ -67,6 +67,8 @@ def parse_hotkey(value: str) -> tuple[int, int, str]:
         vk = ord(key)
         display_key = key
     elif re.fullmatch(r"f(?:[1-9]|1[0-9]|2[0-4])", key):
+        if key == "f12":
+            raise ValueError("F12 está reservada por Windows y no se puede utilizar.")
         vk = 0x70 + int(key[1:]) - 1
         display_key = key.upper()
     elif key in _SPECIAL_KEYS:
