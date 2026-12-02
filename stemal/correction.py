@@ -70,9 +70,9 @@ def validate_correction(original: str, candidate: str) -> str:
     _, candidate_body, _ = _boundary(candidate)
     if not body:
         return original
-    if body.count("\\n") != candidate_body.count("\\n") or body.count("\\r") != candidate_body.count("\\r"):
+    if body.count("\n") != candidate_body.count("\n") or body.count("\r") != candidate_body.count("\r"):
         raise CorrectionError("La respuesta altera la estructura de líneas.")
-    if body.count("\\t") != candidate_body.count("\\t"):
+    if body.count("\t") != candidate_body.count("\t"):
         raise CorrectionError("La respuesta altera las tabulaciones.")
     if len(body) >= 20 and SequenceMatcher(a=body, b=candidate_body, autojunk=False).ratio() < 0.72:
         raise CorrectionError("La respuesta cambia demasiado el texto original; se ha descartado.")
@@ -90,7 +90,7 @@ class LocalCorrector:
         self._model = Llama(model_path=str(path), n_ctx=4096, verbose=False)
 
     def _correct_chunk(self, text: str) -> str:
-        wrapped = f"CONTENT_BEGIN\\n{text}\\nCONTENT_END"
+        wrapped = f"CONTENT_BEGIN\n{text}\nCONTENT_END"
         result = self._model.create_chat_completion(
             messages=[{"role": "system", "content": SYSTEM_PROMPT},
                       {"role": "user", "content": wrapped}],
@@ -106,7 +106,7 @@ class LocalCorrector:
         output = content.strip()
         # Tolerate only the exact framing markers, never explanatory prose.
         if output.startswith("CONTENT_BEGIN") and output.endswith("CONTENT_END"):
-            output = output[len("CONTENT_BEGIN"): -len("CONTENT_END")].strip("\\r\\n")
+            output = output[len("CONTENT_BEGIN"): -len("CONTENT_END")].strip("\r\n")
         return output
 
     def correct(self, text: str) -> str:
