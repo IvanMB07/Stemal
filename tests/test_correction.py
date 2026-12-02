@@ -13,7 +13,7 @@ def test_prompt_is_spanish_and_spelling_only():
     assert "No reescribas" in SYSTEM_PROMPT
     assert "Si no hay errores claros" in SYSTEM_PROMPT
     assert "No corrijas gramática" in SYSTEM_PROMPT
-    assert "No conviertas «habían muchas personas» en «había muchas personas»" in SYSTEM_PROMPT
+    assert "no conviertas «habían muchas personas» en «había muchas personas»" in SYSTEM_PROMPT
 
 
 def test_boundary_whitespace_is_preserved():
