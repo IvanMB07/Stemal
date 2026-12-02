@@ -7,46 +7,38 @@ Deliver a usable Windows executable as early as possible while meeting the appro
 
 ## Current baseline
 - Repository: `IvanMB07/Stemal`
-- Default branch: `main`
 - Working branch: `develop`
 - Requirements: `docs/requirements/v1.0.md`
-- Preliminary architecture: `docs/architecture/architecture-notes.md`
 - Source analysis: `docs/analysis/stet-1.5.0-reuse-map.md`
-- MVP tracking issue: https://github.com/IvanMB07/Stemal/issues/1
 
-## Approved product decisions
-- Windows only.
-- Global hotkey Ctrl+Alt+A.
-- Silent strict Spelling Only correction in Spanish.
-- Preserve text structure.
-- GGUF path configurable in basic settings; initial intended model Gemma 4 E2B IT UD Q4_K_XL.
-- No clipboard fallback.
-- No success notifications; specific discreet error notifications only.
-- No history, undo, chat, alternate modes, profiles, templates, accounts, telemetry or persistent logs.
-- Minimal tray UI; settings limited to shortcut, GGUF path and startup.
-- Start with Windows enabled by default.
+## Implemented first vertical slice
+- Python package and Windows tray entry point.
+- Global `Ctrl+Alt+A` registration through Win32 `RegisterHotKey`.
+- GGUF model path setting and lazy local inference through `llama-cpp-python`.
+- Strict Spanish spelling-only system prompt.
+- Selection capture through UI Automation.
+- Replacement through Unicode `SendInput`, after rechecking the focused window and selected text.
+- No clipboard API, clipboard fallback, text history or persistent text logs in the new Stemal code.
+- Minimal tray menu, settings dialog and per-user Windows startup registry entry.
+- Pytest checks and a Windows GitHub Actions packaging workflow.
 
-## Evidence-based technical findings
-- Stet source archive is available in the conversation runtime at the time of this work; it has not yet been imported into Stemal.
-- The original `spelling_only` profile and `correct_text_patch()` are candidates for reuse.
-- The original deterministic typo dictionary is explicitly English-oriented and must not be used unchanged for Spanish.
-- Direct UI Automation selection capture exists in `stet/core/clipboard.py`.
-- The current silent flow in `stet/core/app.py` includes clipboard fallback, OSD and history side effects; it cannot be reused unchanged.
-- Text insertion without clipboard remains the highest-risk unresolved technical point.
-- The GGUF is not included in the source ZIP. The user's installed model path and existing llama.cpp backend path are not yet verified.
+## Known gaps / not yet verified
+- The implementation is a new slim Stemal slice; it does not yet embed Stet's full correction pipeline. In particular, Stet's English-only deterministic typo dictionary was intentionally not copied.
+- The hotkey is currently fixed to `Ctrl+Alt+A`; the settings field is informational, not editable.
+- UI Automation support differs between applications and controls. Unsupported controls fail closed.
+- The direct Unicode insertion path is implemented but has not yet been validated on real Windows applications. It must be tested for multiline text, Unicode, focus changes and rich-text editors.
+- The selected Gemma GGUF and its chat template have not been tested with the inference wrapper.
+- Windows dependency installation, PyInstaller packaging and the resulting executable have not yet been verified. GitHub Actions currently has no confirmed run result.
+- No real Windows end-to-end test has been performed.
 
-## Status
-- Requirements: APPROVED by user.
-- Initial architecture notes: PROPOSED; technical design not yet approved.
-- Source code import: NOT_STARTED.
-- Implementation: NOT_STARTED.
-- Automated tests: NOT_RUN.
-- Windows executable: NOT_BUILT.
-- Real application compatibility: NOT_TESTED.
+## Local verification performed
+- Python bytecode compilation: passed.
+- Pytest: 3 tests passed in the model-side environment.
+- These checks do not validate Windows APIs, UI Automation, model inference or packaging.
 
-## Next actions
-1. Establish a traceable copy of the exact Stet source version and license notices in the working branch.
-2. Inspect native daemon IPC and the exact capture/replacement contracts.
-3. Verify model/backend reuse strategy.
-4. Implement a vertical slice for direct capture → local correction → direct replacement.
-5. Build on Windows CI and test against real applications.
+## Next validation priorities
+1. Run the Windows workflow and resolve dependency or packaging failures.
+2. Test selection capture and direct replacement in Notepad, Word, browsers and representative rich-text editors.
+3. Test the actual Gemma GGUF and confirm strict spelling-only behavior in Spanish.
+4. Add integration tests for multiline text, tabs, emoji/surrogate pairs, selection changes and focus loss.
+5. Implement editable shortcut configuration only if it remains part of the approved settings scope.
