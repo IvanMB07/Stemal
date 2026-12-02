@@ -18,7 +18,7 @@ Python 3.11 on Windows is required.
 
 ```powershell
 py -3.11 -m venv .venv
-.\\.venv\\Scripts\\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements-dev.txt
 python -m stemal
 ```
@@ -34,4 +34,4 @@ The shortcut is fixed to Ctrl+Alt+A. The startup option writes to the current us
 
 ## Test suite
 
-Run `python -m pytest --cov=stemal --cov-report=term-missing` to execute unit tests and inspect line coverage. Tests cover correction-output guards, model adapter behavior, settings persistence, Win32 keyboard-event layout, UTF-16 surrogate encoding and replacement fallback decisions. Windows UI Automation, real clipboard behavior and the actual GGUF still require end-to-end testing on Windows.
+Run `python -m pytest --cov=stemal --cov-report=term-missing` to execute unit tests and inspect line coverage. Tests cover correction-output guards, model adapter behavior, protected URLs/emails/paths/code, sentence chunking, settings persistence, Win32 keyboard-event layout, UTF-16 surrogate encoding, target-selection identity and replacement fallback decisions. Windows UI Automation, real clipboard behavior and the actual GGUF still require end-to-end testing on Windows.
