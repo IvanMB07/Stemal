@@ -5,3 +5,5 @@ build/
 dist/
 *.spec
 *.log
+*.egg-info/
+evaluation/last_run.json
