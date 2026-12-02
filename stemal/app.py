@@ -67,16 +67,28 @@ class StemalApp:
         self.tray.setContextMenu(menu)
         self.tray.setToolTip("Stemal · Corrección ortográfica local")
         self.tray.show()
-        self.hotkey = GlobalHotkey(self.trigger)
+
+        # Install the native event filter before registering the shortcut.
+        self.hotkey = GlobalHotkey(self.trigger, self.bridge.error.emit)
+        app.installNativeEventFilter(self.hotkey)
         try:
             self.hotkey.start()
-        except RuntimeError as exc:
-            self.bridge.error.emit(str(exc))
+        except (OSError, RuntimeError) as exc:
+            app.removeNativeEventFilter(self.hotkey)
+            self.bridge.error.emit(f"No se pudo activar Ctrl+Alt+A: {exc}")
+        app.aboutToQuit.connect(self.stop)
         self._apply_startup()
+
+    def stop(self):
+        try:
+            self.hotkey.stop()
+        finally:
+            self.app.removeNativeEventFilter(self.hotkey)
+
     def _apply_startup(self):
         try:
             import winreg
-            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE)
+            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, winreg.KEY_SET_VALUE)
             if self.settings.start_with_windows:
                 runner = Path(__file__).resolve().parent.parent / "run_stemal.py"
                 command = build_startup_command(sys.executable, str(runner), getattr(sys, "frozen", False))
@@ -87,6 +99,7 @@ class StemalApp:
             winreg.CloseKey(key)
         except OSError as exc:
             self.bridge.error.emit(f"No se pudo actualizar el inicio con Windows: {exc}")
+
     def open_settings(self):
         dialog = SettingsDialog(self.settings)
         if dialog.exec():
@@ -94,6 +107,7 @@ class StemalApp:
             save_settings(self.settings)
             self.corrector = None
             self._apply_startup()
+
     def trigger(self):
         if not self._work_lock.acquire(blocking=False):
             return
@@ -102,6 +116,7 @@ class StemalApp:
         except Exception:
             self._work_lock.release()
             self.bridge.error.emit("No se ha podido iniciar el proceso de corrección.")
+
     def _process(self):
         stage = "captura de la selección"
         try:
@@ -119,6 +134,7 @@ class StemalApp:
             self.bridge.error.emit(f"Error durante {stage}: {exc}")
         finally:
             self._work_lock.release()
+
     def show_error(self, message):
         self.tray.showMessage("Stemal", message, QSystemTrayIcon.MessageIcon.Warning, 4500)
 
