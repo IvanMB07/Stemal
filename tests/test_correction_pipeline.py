@@ -4,7 +4,7 @@ from stemal.correction import (CorrectionError,_mask_protected,_restore_protecte
 def test_masks_urls_emails_paths_and_inline_code():
     source=r"Visita https://example.com/a?b=1 o escribe a hola@example.com; ruta C:\Temp\x.txt y codigo x = 1."
     masked, protected=_mask_protected(source)
-    assert len(protected)==4
+    assert len(protected)==3
     assert "https://example.com/a?b=1" not in masked
     assert _restore_protected(masked,protected)==source
 
@@ -36,3 +36,10 @@ def test_rejects_lost_crlf():
 def test_model_added_protected_token_is_rejected():
     with pytest.raises(CorrectionError,match="marcadores"):
         _restore_protected("Texto STEMALPROTECTEDTOKEN99END",[])
+
+
+def test_inline_code_is_protected():
+    source = "antes " + chr(96) + "variable = 1" + chr(96) + " después"
+    masked, protected = _mask_protected(source)
+    assert len(protected) == 1
+    assert _restore_protected(masked, protected) == source
