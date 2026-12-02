@@ -25,3 +25,13 @@ def save_settings(settings: Settings) -> None:
     temporary = CONFIG_PATH.with_suffix(".tmp")
     temporary.write_text(json.dumps(asdict(settings), ensure_ascii=False, indent=2), encoding="utf-8")
     temporary.replace(CONFIG_PATH)
+
+
+def build_startup_command(executable: str, script_path: str, frozen: bool) -> str:
+    """Return a quoted, working-directory-independent Windows Run command."""
+    if frozen:
+        return f'"{executable}"'
+    executable_path = Path(executable)
+    pythonw = executable_path.with_name("pythonw.exe")
+    runner = pythonw if pythonw.is_file() else executable_path
+    return f'"{runner}" "{Path(script_path).resolve()}"'
