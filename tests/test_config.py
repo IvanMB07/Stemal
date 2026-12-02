@@ -13,3 +13,22 @@ def test_invalid_json_uses_defaults(tmp_path,monkeypatch):
     import stemal.config as c
     monkeypatch.setattr(c,"CONFIG_PATH",tmp_path/"settings.json"); c.CONFIG_PATH.write_text("{",encoding="utf-8")
     assert load_settings()==Settings()
+
+
+def test_source_startup_command_uses_pythonw_and_absolute_script(tmp_path):
+    from stemal.config import build_startup_command
+    python = tmp_path / "python.exe"
+    pythonw = tmp_path / "pythonw.exe"
+    script = tmp_path / "run_stemal.py"
+    python.touch()
+    pythonw.touch()
+    script.touch()
+    command = build_startup_command(str(python), str(script), False)
+    assert str(pythonw) in command
+    assert str(script) in command
+    assert "-m stemal" not in command
+
+def test_frozen_startup_command_points_to_executable(tmp_path):
+    from stemal.config import build_startup_command
+    exe = tmp_path / "Stemal.exe"
+    assert build_startup_command(str(exe), "unused", True) == f'"{exe}"'
