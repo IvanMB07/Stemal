@@ -1,11 +1,9 @@
-# Emenda — Project State
+# Stemal — Project State
 
-Updated: 2026-12-03
-
-Emenda is the approved product name. The current codebase still contains legacy Stemal identifiers; this document distinguishes the product identity from the implementation state.
+Updated: 2026-12-02
 
 ## Implemented in develop
-- Windows tray application, configurable global hotkey, GGUF path configuration and lazy local llama.cpp model loading.
+- Windows tray application, fixed Ctrl+Alt+A hotkey, GGUF path configuration and lazy local llama.cpp model loading.
 - UI Automation selection capture; stable native window handle retained across COM apartment teardown; direct Unicode SendInput insertion using UTF-16 code units.
 - Guarded clipboard insertion fallback only when SendInput reports zero events sent; previous plain-text clipboard content is restored best-effort. No retry after partial insertion.
 - Stet-inspired correction flow: protected inline content (URLs, emails, paths and code), sentence-oriented chunking, Spanish-only prompt, output-structure checks and conservative rewrite rejection.
@@ -26,9 +24,4 @@ Emenda is the approved product name. The current codebase still contains legacy 
 - Clipboard fallback preserves/restores plain text only; other clipboard formats cannot be guaranteed to survive.
 - A partial SendInput result intentionally aborts without fallback to avoid duplicate insertion.
 - The output similarity/structure checks are heuristics, not semantic proof of preserved meaning.
-- The shortcut is configurable in the current implementation.
-
-## Brand migration status
-- Approved product name: Emenda.
-- Legacy implementation identifiers remain: Python package/import namespace `stemal`, runner `run_stemal.py`, settings/log directory `%APPDATA%\\Stemal` / `%LOCALAPPDATA%\\Stemal`, startup registry value, tray strings, PyInstaller artifact and SVG asset filename.
-- These identifiers should be migrated in a coordinated change with backward-compatible settings/log handling and updated tests. The artwork itself is intentionally not redesigned as part of this naming/documentation change.
+- The shortcut is fixed to Ctrl+Alt+A; it is displayed but not user-configurable.
