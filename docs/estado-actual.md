@@ -94,8 +94,6 @@ Las decisiones siguientes fueron confirmadas por el responsable de producto el 3
 
 ### D-03 — Inicio con Windows
 
-### D-03 — Inicio con Windows
-
 - **Implementación observada:** el ajuste de inicio automático escribe o elimina el valor `Stemal` en la clave Run del usuario actual. El valor predeterminado del código es `true`.
 - **Uso actual del usuario:** se ha preparado un acceso directo en la carpeta Inicio para la instalación Stable. Los dos mecanismos pueden coexistir si el ajuste de la aplicación vuelve a activar la entrada del registro.
 - **Estado:** revisar en el uso real que solo quede un mecanismo activo. No cambiar el comportamiento predeterminado sin decisión expresa.
