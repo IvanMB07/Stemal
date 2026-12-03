@@ -8,6 +8,8 @@ Stemal es una aplicación para Windows que permanece en la bandeja del sistema y
 
 Decisiones de producto confirmadas:
 
+- El uso del portapapeles como mecanismo alternativo es opcional y estará desactivado por defecto. El usuario podrá activarlo desde los ajustes; cuando esté desactivado, Stemal no recurrirá al portapapeles para capturar ni insertar texto.
+- Los logs de diagnóstico serán archivos TXT temporales en una ubicación temporal del sistema. Se eliminarán al cerrar normalmente la aplicación y se limpiarán restos de sesiones anteriores al iniciar. No se registrará el texto seleccionado, el texto corregido ni el prompt.
 - Un único comportamiento: **Spelling Only** estricto. No reformular, cambiar el estilo ni reescribir por motivos gramaticales.
 - Un único atajo global configurable; valor inicial: `Ctrl+Alt+A`.
 - Modelo GGUF elegido por ruta desde los ajustes. El modelo previsto para las primeras pruebas es Gemma 4 E2B IT UD Q4_K_XL.
@@ -69,21 +71,28 @@ La compilación automatizada con PyInstaller tuvo un problema distinto: el ejecu
 
 La instalación ejecutada desde Python en el entorno virtual Stable sí fue probada por el usuario y funciona en su equipo. Por ahora es la vía de uso recomendada mientras el empaquetado ejecutable siga sin resolver.
 
-## 5. Discrepancias y decisiones pendientes
+## 5. Decisiones aprobadas y discrepancias de implementación
 
-Estos puntos deben mantenerse visibles; no se consideran decisiones aprobadas por el mero hecho de estar presentes en el código.
+Las decisiones siguientes fueron confirmadas por el responsable de producto el 3 de diciembre de 2026. Su aprobación define el comportamiento objetivo, pero no acredita que ya esté implementado en `stable/v1.0.0`.
 
-### D-01 — Captura mediante portapapeles
+### D-01 — Uso opcional del portapapeles
 
-- **Requisito documentado:** UI Automation como captura primaria y sin utilizar Ctrl+C ni leer el portapapeles para capturar.
-- **Implementación observada:** si UI Automation no proporciona una selección legible, `windows_text.py` recurre a copiar la selección al portapapeles, con tratamiento especial para terminales y restauración del texto plano anterior.
-- **Estado:** discrepancia pendiente de resolución con el responsable de producto. El permiso posterior para utilizar el portapapeles como fallback de inserción no equivale a autorizarlo como fallback de captura.
+- **Decisión aprobada:** UI Automation y la inserción Unicode directa continúan siendo las rutas principales. El uso del portapapeles como fallback de captura o inserción queda sujeto a un ajuste explícito del usuario, desactivado por defecto.
+- **Comportamiento cuando está desactivado:** no utilizar el portapapeles; si la ruta principal no puede completar la operación, informar del error y cancelar.
+- **Comportamiento cuando está activado:** permitir los mecanismos alternativos de portapapeles ya contemplados por la aplicación cuando la captura directa no sea posible o la inserción directa falle antes de insertar cualquier carácter. No reintentar mediante portapapeles si la inserción directa fue parcial.
+- **Privacidad:** conservar/restaurar el contenido previo del portapapeles cuando sea técnicamente posible. La restauración puede conservar solo texto plano y no todos los formatos.
+- **Implementación observada en `stable/v1.0.0`:** existen rutas alternativas de portapapeles en `windows_text.py`; todavía no se ha verificado que estén protegidas por un ajuste de consentimiento desactivado por defecto.
+- **Estado:** decisión aprobada; implementación pendiente de adaptación y validación.
 
-### D-02 — Persistencia de diagnósticos
+### D-02 — Logs TXT temporales
 
-- **Requisito documentado:** no mantener logs persistentes.
-- **Implementación observada:** `diagnostics.py` escribe `%LOCALAPPDATA%\\Stemal\\diagnostics.log` y rota el archivo al superar 512 KiB. El código indica que solo registra etapas y metadatos, no texto seleccionado ni corregido.
-- **Estado:** discrepancia pendiente de decisión. Debe decidirse si se acepta este diagnóstico técnico limitado o si se elimina para ajustarse al requisito de no persistencia.
+- **Decisión aprobada:** utilizar archivos de diagnóstico en formato TXT dentro de una ubicación temporal del sistema, en lugar de mantener `%LOCALAPPDATA%\\Stemal\\diagnostics.log`.
+- **Ciclo de vida:** eliminar los logs al cerrar normalmente Stemal y limpiar al iniciar los restos de ejecuciones anteriores. La limpieza al inicio cubre los casos en que un cierre inesperado impida ejecutar la limpieza final.
+- **Contenido permitido:** metadatos de etapas y errores técnicos. No registrar texto seleccionado, texto corregido ni prompts.
+- **Implementación observada en `stable/v1.0.0`:** `diagnostics.py` escribe actualmente en `%LOCALAPPDATA%\\Stemal\\diagnostics.log` y rota el archivo al superar 512 KiB.
+- **Estado:** decisión aprobada; implementación pendiente de adaptación y validación. La limpieza tras un cierre normal será el mecanismo principal; la limpieza al inicio será una recuperación adicional.
+
+### D-03 — Inicio con Windows
 
 ### D-03 — Inicio con Windows
 
@@ -95,6 +104,12 @@ Estos puntos deben mantenerse visibles; no se consideran decisiones aprobadas po
 
 - **Implementación observada:** UI Automation y el comportamiento del portapapeles dependen de la aplicación de destino.
 - **Estado:** no se declara compatibilidad universal. Conviene registrar las aplicaciones probadas y los fallos reproducibles durante el periodo de uso.
+
+### D-05 — Latencia de la primera corrección
+
+- **Observación del usuario:** la primera corrección parece tardar más que las siguientes.
+- **Decisión:** aplazar cualquier optimización hasta observar el comportamiento durante más uso. No introducir por ahora precarga del modelo ni cambios en el ciclo de vida de Gemma.
+- **Estado:** aplazado; si la demora sigue siendo relevante, medir por separado inicialización del modelo, preparación de entrada e inferencia antes de elegir una solución.
 
 ## 6. Pull requests e issue conocidos
 
@@ -112,7 +127,7 @@ El estado de GitHub puede cambiar después de la fecha de revisión. Véanse las
 ## 7. Próximos pasos recomendados
 
 1. Mantener la instalación Python Stable durante un periodo de uso real y recopilar incidencias concretas.
-2. Resolver D-01 y D-02 antes de declarar que la implementación cumple completamente la filosofía de privacidad acordada.
+2. Implementar y validar D-01 y D-02 para alinear la versión Stable con las decisiones aprobadas.
 3. Mantener el empaquetado PyInstaller separado del flujo de uso estable hasta disponer de una compilación reproducible y validada en Windows sin alertas de seguridad pendientes.
 4. Actualizar o cerrar las PR experimentales cuando se decida qué camino de empaquetado conservar.
 5. Revisar la descripción del issue #1 para que represente el alcance actual, o cerrarlo cuando el MVP esté formalmente aceptado.
