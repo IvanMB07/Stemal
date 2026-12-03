@@ -1,14 +1,14 @@
-# Estado del proyecto Stemal
+# Estado del proyecto Emenda
 
 > Documento descriptivo del estado observado en la rama `stable/v1.0.0`, revisado el 3 de diciembre de 2026. No sustituye a los requisitos aprobados ni convierte las pruebas de otras ramas en validación de esta rama.
 
 ## 1. Producto y alcance acordado
 
-Stemal es una aplicación para Windows que permanece en la bandeja del sistema y corrige ortografía en español mediante un modelo GGUF ejecutado localmente.
+Emenda es una aplicación para Windows que permanece en la bandeja del sistema y corrige ortografía en español mediante un modelo GGUF ejecutado localmente.
 
 Decisiones de producto confirmadas:
 
-- El uso del portapapeles como mecanismo alternativo es opcional y estará desactivado por defecto. El usuario podrá activarlo desde los ajustes; cuando esté desactivado, Stemal no recurrirá al portapapeles para capturar ni insertar texto.
+- El uso del portapapeles como mecanismo alternativo es opcional y estará desactivado por defecto. El usuario podrá activarlo desde los ajustes; cuando esté desactivado, Emenda no recurrirá al portapapeles para capturar ni insertar texto.
 - Los logs de diagnóstico serán archivos TXT temporales en una ubicación temporal del sistema. Se eliminarán al cerrar normalmente la aplicación y se limpiarán restos de sesiones anteriores al iniciar. No se registrará el texto seleccionado, el texto corregido ni el prompt.
 - Un único comportamiento: **Spelling Only** estricto. No reformular, cambiar el estilo ni reescribir por motivos gramaticales.
 - Un único atajo global configurable; valor inicial: `Ctrl+Alt+A`.
@@ -87,7 +87,7 @@ Las decisiones siguientes fueron confirmadas por el responsable de producto el 3
 ### D-02 — Logs TXT temporales
 
 - **Decisión aprobada:** utilizar archivos de diagnóstico en formato TXT dentro de una ubicación temporal del sistema, en lugar de mantener `%LOCALAPPDATA%\\Stemal\\diagnostics.log`.
-- **Ciclo de vida:** eliminar los logs al cerrar normalmente Stemal y limpiar al iniciar los restos de ejecuciones anteriores. La limpieza al inicio cubre los casos en que un cierre inesperado impida ejecutar la limpieza final.
+- **Ciclo de vida:** eliminar los logs al cerrar normalmente Emenda y limpiar al iniciar los restos de ejecuciones anteriores. La limpieza al inicio cubre los casos en que un cierre inesperado impida ejecutar la limpieza final.
 - **Contenido permitido:** metadatos de etapas y errores técnicos. No registrar texto seleccionado, texto corregido ni prompts.
 - **Implementación observada en `stable/v1.0.0`:** `diagnostics.py` escribe actualmente en `%LOCALAPPDATA%\\Stemal\\diagnostics.log` y rota el archivo al superar 512 KiB.
 - **Estado:** decisión aprobada; implementación pendiente de adaptación y validación. La limpieza tras un cierre normal será el mecanismo principal; la limpieza al inicio será una recuperación adicional.
