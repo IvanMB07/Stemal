@@ -2,7 +2,7 @@ name: Windows build
 
 on:
   pull_request:
-    branches: [develop, main, feature/tray-settings-menu]
+    branches: [develop, main, feature/tray-settings-menu, 'perf/**']
   push:
     branches: [develop, 'perf/**']
   workflow_dispatch:
@@ -27,7 +27,30 @@ jobs:
         run: python -m pytest --cov=stemal --cov-report=term-missing --cov-report=xml -q
       - name: Build executable
         run: pyinstaller --noconfirm --clean --windowed --name Stemal --collect-submodules llama_cpp --collect-binaries llama_cpp --exclude-module PySide6.QtQuick --exclude-module PySide6.QtQml --exclude-module PySide6.QtPdf --exclude-module PySide6.QtPdfWidgets --exclude-module PySide6.QtOpenGL --exclude-module PySide6.QtOpenGLWidgets --exclude-module PySide6.QtVirtualKeyboard --add-data "stemal/assets/stemal.svg;stemal/assets" run_stemal.py
-      - name: Remove binaries verified as unused
+      - name: Include complete llama-cpp-python native DLL set
+        shell: pwsh
+        run: |
+          $sitePackages = python -c "import sysconfig; print(sysconfig.get_paths()['purelib'])"
+          $source = Join-Path $sitePackages "bin"
+          $target = "dist/Stemal/_internal/llama_cpp/lib"
+
+          if (-not (Test-Path $source)) {
+            throw "llama-cpp-python native DLL directory not found: $source"
+          }
+          if (-not (Test-Path $target)) {
+            New-Item -ItemType Directory -Path $target -Force | Out-Null
+          }
+
+          $nativeDlls = Get-ChildItem $source -Filter *.dll -File
+          if (-not $nativeDlls) {
+            throw "No native DLLs found in: $source"
+          }
+
+          foreach ($dll in $nativeDlls) {
+            Copy-Item $dll.FullName (Join-Path $target $dll.Name) -Force
+            Write-Host "Included native DLL: $($dll.Name) ($($dll.Length) bytes)"
+          }
+      - name: Remove Qt binaries verified as unused
         shell: pwsh
         run: |
           $unusedFiles = @(
@@ -35,8 +58,7 @@ jobs:
             "dist/Stemal/_internal/PySide6/Qt6Qml.dll",
             "dist/Stemal/_internal/PySide6/Qt6Pdf.dll",
             "dist/Stemal/_internal/PySide6/Qt6OpenGL.dll",
-            "dist/Stemal/_internal/PySide6/opengl32sw.dll",
-            "dist/Stemal/_internal/llama_cpp/lib/mtmd.dll"
+            "dist/Stemal/_internal/PySide6/opengl32sw.dll"
           )
           foreach ($file in $unusedFiles) {
             if (Test-Path $file) {
