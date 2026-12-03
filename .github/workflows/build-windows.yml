@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [develop, main, feature/tray-settings-menu, 'perf/**']
   push:
-    branches: [develop, 'perf/**']
+    branches: [develop, 'perf/**', 'fix/**']
   workflow_dispatch:
 
 permissions:
