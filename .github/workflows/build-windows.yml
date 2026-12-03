@@ -2,7 +2,7 @@ name: Windows build
 
 on:
   pull_request:
-    branches: [develop, main]
+    branches: [develop, main, feature/tray-settings-menu]
   push:
     branches: [develop, 'perf/**']
   workflow_dispatch:
@@ -27,6 +27,25 @@ jobs:
         run: python -m pytest --cov=stemal --cov-report=term-missing --cov-report=xml -q
       - name: Build executable
         run: pyinstaller --noconfirm --clean --windowed --name Stemal --collect-submodules llama_cpp --collect-binaries llama_cpp --exclude-module PySide6.QtQuick --exclude-module PySide6.QtQml --exclude-module PySide6.QtPdf --exclude-module PySide6.QtPdfWidgets --exclude-module PySide6.QtOpenGL --exclude-module PySide6.QtOpenGLWidgets --exclude-module PySide6.QtVirtualKeyboard --add-data "stemal/assets/stemal.svg;stemal/assets" run_stemal.py
+      - name: Remove binaries verified as unused
+        shell: pwsh
+        run: |
+          $unusedFiles = @(
+            "dist/Stemal/_internal/PySide6/Qt6Quick.dll",
+            "dist/Stemal/_internal/PySide6/Qt6Qml.dll",
+            "dist/Stemal/_internal/PySide6/Qt6Pdf.dll",
+            "dist/Stemal/_internal/PySide6/Qt6OpenGL.dll",
+            "dist/Stemal/_internal/PySide6/opengl32sw.dll",
+            "dist/Stemal/_internal/llama_cpp/lib/mtmd.dll"
+          )
+          foreach ($file in $unusedFiles) {
+            if (Test-Path $file) {
+              Remove-Item $file -Force -ErrorAction Stop
+              Write-Host "Removed: $file"
+            } else {
+              Write-Host "Not present, skipped: $file"
+            }
+          }
       - name: Report distribution size
         shell: pwsh
         run: |
