@@ -25,7 +25,7 @@ Los nombres de paquete y script aún conservan el identificador técnico anterio
 
 ```powershell
 py -3.11 -m venv .venv
-.\\.venv\\Scripts\\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements-dev.txt
 python run_stemal.py
 ```
@@ -48,7 +48,7 @@ La compatibilidad de UI Automation varía según la aplicación. No se declara c
 
 ## Privacidad y diagnósticos
 
-El código actual no registra el texto seleccionado ni el corregido. La implementación actual escribe metadatos de ejecución y errores en `%LOCALAPPDATA%\\Stemal\\diagnostics.log`.
+El código actual no registra el texto seleccionado ni el corregido. La implementación actual escribe metadatos de ejecución y errores en `%LOCALAPPDATA%\Stemal\diagnostics.log`.
 
 **Decisión aprobada (3 de diciembre de 2026):** los diagnósticos pasarán a archivos TXT temporales en una ubicación temporal del sistema. Se eliminarán al cerrar normalmente Emenda y se limpiarán restos de sesiones anteriores al iniciar. Solo incluirán metadatos de etapas y errores técnicos, nunca texto seleccionado, texto corregido ni prompts. La adaptación del código está pendiente; consulta [D-02 en el estado del proyecto](docs/estado-actual.md#d-02--logs-txt-temporales).
 
@@ -65,7 +65,7 @@ python -m pytest --cov=stemal --cov-report=term-missing
 Evaluar el modelo con el conjunto fijo:
 
 ```powershell
-python scripts/evaluate_corrections.py --model "C:\\ruta\\al\\modelo.gguf"
+python scripts/evaluate_corrections.py --model "C:\ruta\al\modelo.gguf"
 ```
 
 La evaluación compara los resultados exactos con casos de corrección, texto limpio, puntuación, formato, contenido protegido y ambigüedad. La tasa exacta es una métrica del conjunto y del entorno de ejecución; no representa por sí sola la calidad lingüística general. No se deben versionar resultados que contengan texto privado.
