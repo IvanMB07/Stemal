@@ -1,55 +1,74 @@
 # Stemal
 
-Stemal is a minimal Windows tray application for local, strict Spanish spelling correction.
+Stemal es una aplicación mínima para Windows que corrige ortografía en español mediante un modelo GGUF ejecutado localmente. Permanece en la bandeja del sistema y se activa con un atajo global.
 
-## Current implementation
+> **Estado:** versión de trabajo `stable/v1.0.0`. La instalación desde Python en el entorno virtual Stable ha sido probada por el usuario. El ejecutable empaquetado con PyInstaller todavía no se considera validado para distribución.
 
-- Configurable global shortcut, initially Ctrl+Alt+A.
-- The shortcut can be recorded in Ajustes. It must contain Ctrl, Alt, Shift or Windows plus one supported key (A-Z, 0-9, F1-F24 and common navigation keys).
-- Windows registers the shortcut through RegisterHotKey. If another application owns it, Stemal reports the conflict and keeps the previous shortcut.
-- GGUF model selected by path in settings; loaded lazily on first correction.
-- Local inference through llama-cpp-python.
-- Text selection captured through UI Automation first, with a temporary clipboard-copy fallback when the target does not expose a readable TextPattern.
-- Clipboard capture snapshots and restores the previous plain-text clipboard content. For recognized terminal windows it uses Ctrl+Shift+C without clearing the clipboard first.
-- Clipboard-captured selections are copied and compared again immediately before replacement; replacement then uses Ctrl+V and restores the previous plain-text clipboard content. UIA-captured selections continue to use direct Unicode input first.
-- No text history or persistent text logging.
-- Single-instance Windows mutex; additional launches exit without registering another hotkey or tray icon.
+## Funcionalidad
 
-## Run from source
+- Atajo global configurable; valor inicial `Ctrl+Alt+A`.
+- Registro del atajo mediante la API de Windows. Si la combinación está ocupada, se informa del conflicto y se conserva el atajo anterior.
+- Panel de ajustes emergente desde la bandeja: atajo, modelo GGUF, inicio con Windows, diagnóstico y salir.
+- Selección del modelo GGUF por ruta; carga diferida en la primera corrección.
+- Inferencia local con `llama-cpp-python`; no se envía el texto a servicios externos.
+- Corrección ortográfica estricta en español, con validación de cambios y protección de URLs, correos, rutas y código.
+- Mutex de instancia única para evitar dos instancias funcionales simultáneas.
+- Sin historial de textos ni almacenamiento del texto original o corregido.
 
-Python 3.11 on Windows is required.
+## Instalación y ejecución desde el código
+
+Requiere Windows y Python 3.11.
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements-dev.txt
-python -m stemal
+python run_stemal.py
 ```
 
-Configure the path to a compatible GGUF model in Ajustes. The first model load can take time.
+Después, configura en el panel de la bandeja la ruta a un modelo GGUF compatible. La primera carga puede tardar.
 
-## Mouse button mapping (TECKNET TK-MS317)
+Para una instalación de uso separada del repositorio de desarrollo, utiliza una copia de trabajo Stable con su propio entorno virtual. No ejecutes simultáneamente la instalación Stable y la de desarrollo: el mutex de instancia única evita una segunda instancia funcional.
 
-The TK-MS317 exposes standard Forward and Back mouse buttons. The manual does not document a TECKNET utility for assigning custom macros. On Windows, use a separate remapping utility such as X-Mouse Button Control and assign one side button to the keyboard shortcut configured in Stemal (default Ctrl+Alt+A). This mapping is external to Stemal and works only while the remapping utility is running. Keep the other side button's default navigation action if desired.
+## Atajo de ratón
 
-Do not configure Ctrl+A as part of the mouse macro in this initial setup: Stemal corrects the current selection, and Ctrl+A selects all text in the focused control (which can mean the entire document or webpage).
+Stemal no remapea botones del ratón por sí mismo. Si se desea activar la corrección con un botón lateral, puede utilizarse una herramienta externa de remapeo y asignarle el atajo configurado en Stemal. No se debe asignar `Ctrl+A`: selecciona todo el contenido del control enfocado.
 
-## Known limitations
+## Captura e inserción: limitaciones conocidas
 
-UI Automation support varies by target application. If the focused control does not expose a readable selection, Stemal falls back to Ctrl+C (or Ctrl+Shift+C for recognized terminal window classes), reads the temporary clipboard text, and restores the previous plain-text clipboard content. Immediately before replacing a clipboard-captured selection, Stemal copies it again and compares it with the original. Clipboard restoration preserves plain text only, not every registered clipboard format; applications with unusual copy behavior or unrecognized terminal classes may still be unsupported. These paths require end-to-end validation on real Windows applications.
+La ruta primaria utiliza UI Automation para leer una selección y entrada Unicode directa para sustituirla. La implementación también contiene rutas alternativas de portapapeles cuando UI Automation no puede leer la selección o cuando no se puede completar la sustitución directa. Estas rutas tienen limitaciones: la restauración del portapapeles conserva texto plano, no necesariamente todos sus formatos, y dependen de la aplicación de destino.
 
-The startup option writes to the current user's Windows Run registry key.
+**Importante:** el fallback de captura mediante portapapeles está en conflicto con el requisito aprobado de no utilizarlo para capturar texto. El permiso posterior para un fallback de inserción no autoriza automáticamente el fallback de captura. Este punto está registrado para decisión en [Estado actual del proyecto](docs/estado-actual.md#d-01--captura-mediante-portapapeles).
 
-## Test suite
+La compatibilidad de UI Automation varía según la aplicación. No se declara compatibilidad universal.
 
-Run `python -m pytest --cov=stemal --cov-report=term-missing` to execute unit tests and inspect line coverage. Tests cover correction-output guards, model adapter behavior, protected URLs/emails/paths/code, sentence chunking, settings persistence, hotkey parsing and Win32 keyboard-event layout. Windows UI Automation, real clipboard behavior and the actual GGUF still require end-to-end testing on Windows.
+## Privacidad y diagnósticos
 
-## Real-model evaluation
+El código no registra el texto seleccionado ni el corregido. No obstante, la implementación actual escribe metadatos de ejecución y errores en `%LOCALAPPDATA%\\Stemal\\diagnostics.log`. Esto entra en conflicto con el requisito original de no mantener logs persistentes y está pendiente de decisión. Detalles en [Estado actual del proyecto](docs/estado-actual.md#d-02--persistencia-de-diagnósticos).
 
-A fixed Spanish spelling benchmark is included in `evaluation/spanish_spelling.json`. It contains typo corrections, already-correct text, punctuation, formatting, protected content and ambiguous examples. Run it against the configured GGUF model:
+El ajuste de inicio con Windows utiliza la clave Run del usuario actual. Si se configura además un acceso directo en la carpeta Inicio, deben revisarse ambos mecanismos para evitar un doble arranque.
+
+## Pruebas y evaluación
+
+Ejecutar las pruebas:
+
+```powershell
+python -m pytest --cov=stemal --cov-report=term-missing
+```
+
+Evaluar el modelo con el conjunto fijo:
 
 ```powershell
 python scripts/evaluate_corrections.py --model "C:\ruta\al\modelo.gguf"
 ```
 
-The runner writes per-case input, expected output, actual output, exact-match status, errors and timing to `evaluation/last_run.json`. Review the differences rather than treating the aggregate exact-match percentage as a complete measure of linguistic quality. Do not commit evaluation output containing private text; use only the fixed benchmark dataset.
+La evaluación compara los resultados exactos con casos de corrección, texto limpio, puntuación, formato, contenido protegido y ambigüedad. La tasa exacta es una métrica del conjunto y del entorno de ejecución; no representa por sí sola la calidad lingüística general. No se deben versionar resultados que contengan texto privado.
+
+## Documentación
+
+- [Estado actual, decisiones, validaciones y pendientes](docs/estado-actual.md)
+- [Requisitos funcionales v1.0](docs/requirements/v1.0.md)
+
+## Licencia y proyecto de origen
+
+Stemal deriva de Stet 1.5.0. Deben conservarse los avisos de copyright y cumplirse las obligaciones de la licencia GPL-3.0 del proyecto de origen. Consulta los archivos de licencia incluidos en el repositorio.
