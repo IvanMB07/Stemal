@@ -26,7 +26,7 @@ python -m pip install -r requirements-dev.txt
 python run_stemal.py
 ```
 
-Después, configura en el panel de la bandeja la ruta a un modelo GGUF compatible. La primera carga puede tardar.
+Después, configura en el panel de la bandeja la ruta a un modelo GGUF compatible. La primera carga puede tardar; por ahora se ha decidido observar su comportamiento antes de plantear optimizaciones.
 
 Para una instalación de uso separada del repositorio de desarrollo, utiliza una copia de trabajo Stable con su propio entorno virtual. No ejecutes simultáneamente la instalación Stable y la de desarrollo: el mutex de instancia única evita una segunda instancia funcional.
 
@@ -36,15 +36,17 @@ Stemal no remapea botones del ratón por sí mismo. Si se desea activar la corre
 
 ## Captura e inserción: limitaciones conocidas
 
-La ruta primaria utiliza UI Automation para leer una selección y entrada Unicode directa para sustituirla. La implementación también contiene rutas alternativas de portapapeles cuando UI Automation no puede leer la selección o cuando no se puede completar la sustitución directa. Estas rutas tienen limitaciones: la restauración del portapapeles conserva texto plano, no necesariamente todos sus formatos, y dependen de la aplicación de destino.
+La ruta primaria utiliza UI Automation para leer una selección y entrada Unicode directa para sustituirla. La implementación contiene también rutas alternativas mediante portapapeles, cuya compatibilidad depende de la aplicación de destino y cuya restauración puede conservar solo texto plano, no todos sus formatos.
 
-**Importante:** el fallback de captura mediante portapapeles está en conflicto con el requisito aprobado de no utilizarlo para capturar texto. El permiso posterior para un fallback de inserción no autoriza automáticamente el fallback de captura. Este punto está registrado para decisión en [Estado actual del proyecto](docs/estado-actual.md#d-01--captura-mediante-portapapeles).
+**Decisión aprobada (3 de diciembre de 2026):** el uso del portapapeles como fallback de captura o inserción será opcional y estará desactivado por defecto. El usuario podrá activarlo desde los ajustes. Cuando esté desactivado, Stemal no debe recurrir al portapapeles. La implementación de este consentimiento todavía está pendiente; consulta [D-01 en el estado del proyecto](docs/estado-actual.md#d-01--uso-opcional-del-portapapeles).
 
 La compatibilidad de UI Automation varía según la aplicación. No se declara compatibilidad universal.
 
 ## Privacidad y diagnósticos
 
-El código no registra el texto seleccionado ni el corregido. No obstante, la implementación actual escribe metadatos de ejecución y errores en `%LOCALAPPDATA%\\Stemal\\diagnostics.log`. Esto entra en conflicto con el requisito original de no mantener logs persistentes y está pendiente de decisión. Detalles en [Estado actual del proyecto](docs/estado-actual.md#d-02--persistencia-de-diagnósticos).
+El código no registra el texto seleccionado ni el corregido. La implementación actual escribe metadatos de ejecución y errores en `%LOCALAPPDATA%\\Stemal\\diagnostics.log`.
+
+**Decisión aprobada (3 de diciembre de 2026):** los diagnósticos pasarán a archivos TXT temporales en una ubicación temporal del sistema. Se eliminarán al cerrar normalmente Stemal y se limpiarán restos de sesiones anteriores al iniciar. Solo incluirán metadatos de etapas y errores técnicos, nunca texto seleccionado, texto corregido ni prompts. La adaptación del código está pendiente; consulta [D-02 en el estado del proyecto](docs/estado-actual.md#d-02--logs-txt-temporales).
 
 El ajuste de inicio con Windows utiliza la clave Run del usuario actual. Si se configura además un acceso directo en la carpeta Inicio, deben revisarse ambos mecanismos para evitar un doble arranque.
 
