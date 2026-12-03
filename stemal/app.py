@@ -3,10 +3,10 @@ import os
 import sys
 import threading
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtGui import QAction, QIcon, QKeyEvent, QPainter, QPixmap
+from PySide6.QtGui import QAction, QIcon, QKeyEvent, QPainter, QPixmap, QCursor
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QDialog, QVBoxLayout, QLabel, QLineEdit, QPushButton, QCheckBox, QFileDialog, QStyle, QMessageBox
+from PySide6.QtWidgets import QApplication, QSystemTrayIcon, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QCheckBox, QFileDialog, QStyle, QFrame
 from pathlib import Path
 from .config import load_settings, save_settings, build_startup_command
 from .correction import LocalCorrector
@@ -97,40 +97,78 @@ class HotkeyCaptureEdit(QLineEdit):
 class Bridge(QObject):
     error = Signal(str)
 
-class SettingsDialog(QDialog):
-    def __init__(self, settings, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle("Stemal · Ajustes")
-        self.setMinimumWidth(440)
+class TraySettingsPopup(QWidget):
+    """Transient settings panel anchored to the system tray icon."""
+
+    def __init__(self, settings, save_callback, browse_callback, diagnostics_callback, quit_callback):
+        super().__init__(None, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        self._save_callback = save_callback
+        self._browse_callback = browse_callback
+        self.setObjectName("StemalTrayPopup")
+        self.setMinimumWidth(370)
+        self.setStyleSheet("""
+            QWidget#StemalTrayPopup {
+                background: palette(window);
+                border: 1px solid palette(mid);
+                border-radius: 9px;
+            }
+            QLabel { border: none; }
+            QPushButton { padding: 6px 10px; }
+            QLineEdit { padding: 5px; }
+        """)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(8)
+
         layout.addWidget(QLabel("Atajo global"))
         self.hotkey = HotkeyCaptureEdit(settings.hotkey, self)
         layout.addWidget(self.hotkey)
-        layout.addWidget(QLabel("Pulsa el campo y registra la combinación que quieras utilizar. Debe incluir al menos un modificador (Ctrl, Alt, Shift o Windows)."))
-        layout.addWidget(QLabel("Ruta del modelo GGUF"))
-        self.model = QLineEdit(settings.model_path)
-        browse = QPushButton("Seleccionar modelo…")
+        layout.addWidget(QLabel("Haz clic y pulsa una combinación con Ctrl, Alt, Shift o Windows."))
+
+        layout.addWidget(QLabel("Modelo GGUF"))
+        model_row = QHBoxLayout()
+        self.model = QLineEdit(settings.model_path, self)
+        self.model.setPlaceholderText("Selecciona el modelo GGUF…")
+        browse = QPushButton("Examinar…", self)
         browse.clicked.connect(self._browse)
-        layout.addWidget(self.model)
-        layout.addWidget(browse)
-        self.startup = QCheckBox("Iniciar Stemal al iniciar Windows")
+        model_row.addWidget(self.model, 1)
+        model_row.addWidget(browse)
+        layout.addLayout(model_row)
+
+        self.startup = QCheckBox("Iniciar Stemal al iniciar Windows", self)
         self.startup.setChecked(settings.start_with_windows)
         layout.addWidget(self.startup)
-        save = QPushButton("Guardar")
-        save.clicked.connect(self.accept)
+
+        save = QPushButton("Guardar ajustes", self)
+        save.clicked.connect(self._save)
         layout.addWidget(save)
 
-    def _browse(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Seleccionar modelo GGUF", "", "Modelos GGUF (*.gguf)")
-        if path:
-            self.model.setText(path)
+        layout.addWidget(self._separator())
+        diagnostics = QPushButton("Abrir diagnóstico", self)
+        diagnostics.setFlat(True)
+        diagnostics.clicked.connect(diagnostics_callback)
+        layout.addWidget(diagnostics)
+        quit_button = QPushButton("Salir", self)
+        quit_button.setFlat(True)
+        quit_button.clicked.connect(quit_callback)
+        layout.addWidget(quit_button)
 
-    def values(self, old):
-        _, _, normalized = parse_hotkey(self.hotkey.hotkey())
-        old.hotkey = normalized
-        old.model_path = self.model.text().strip()
-        old.start_with_windows = self.startup.isChecked()
-        return old
+    @staticmethod
+    def _separator():
+        line = QFrame()
+        line.setFrameShape(QFrame.Shape.HLine)
+        line.setFrameShadow(QFrame.Shadow.Sunken)
+        return line
+
+    def _browse(self):
+        self._browse_callback(self)
+
+    def _save(self):
+        self._save_callback(self)
+
+    def set_hotkey(self, value):
+        self.hotkey.set_hotkey(value)
+
 
 class StemalApp:
     def __init__(self, app):
@@ -163,18 +201,11 @@ class StemalApp:
             log_event("TRAY_ICON_LOAD_FAILED", f"missing SVG: {icon_path}")
         app.setWindowIcon(icon)
         self.tray = QSystemTrayIcon(icon, app)
-        menu = QMenu()
-        settings_action = QAction("Ajustes", menu)
-        settings_action.triggered.connect(self.open_settings)
-        diagnostics_action = QAction("Abrir diagnóstico", menu)
-        diagnostics_action.triggered.connect(self.open_diagnostics)
-        quit_action = QAction("Salir", menu)
-        quit_action.triggered.connect(app.quit)
-        menu.addAction(settings_action)
-        menu.addAction(diagnostics_action)
-        menu.addSeparator()
-        menu.addAction(quit_action)
-        self.tray.setContextMenu(menu)
+        self.settings_popup = TraySettingsPopup(
+            self.settings, self.save_tray_settings, self.browse_model,
+            self.open_diagnostics, app.quit
+        )
+        self.tray.activated.connect(self._on_tray_activated)
         self.tray.setToolTip("Stemal · Corrección ortográfica local")
         self.tray.show()
 
@@ -189,6 +220,40 @@ class StemalApp:
         app.aboutToQuit.connect(self.stop)
         self._apply_startup()
         log_event("APP_READY", f"hotkey={self.settings.hotkey} diagnostics={diagnostic_path()}")
+
+    def _on_tray_activated(self, reason):
+        if reason == QSystemTrayIcon.ActivationReason.Context:
+            self.show_settings_popup()
+
+    def show_settings_popup(self):
+        self.settings_popup.adjustSize()
+        tray_rect = self.tray.geometry()
+        if tray_rect.isValid():
+            anchor = tray_rect.center()
+        else:
+            anchor = QCursor.pos()
+        screen = QApplication.screenAt(anchor) or QApplication.primaryScreen()
+        available = screen.availableGeometry()
+        x = min(max(anchor.x() - self.settings_popup.width() // 2, available.left()),
+                available.right() - self.settings_popup.width() + 1)
+        y = anchor.y() - self.settings_popup.height() - 8
+        if y < available.top():
+            y = min(anchor.y() + 8, available.bottom() - self.settings_popup.height() + 1)
+        self.settings_popup.move(x, y)
+        self.settings_popup.show()
+        self.settings_popup.raise_()
+        self.settings_popup.activateWindow()
+
+    def browse_model(self, panel):
+        # Close the transient popup before opening the native file picker.
+        self.settings_popup.hide()
+        path, _ = QFileDialog.getOpenFileName(
+            None, "Seleccionar modelo GGUF", panel.model.text(),
+            "Modelos GGUF (*.gguf)"
+        )
+        if path:
+            panel.model.setText(path)
+        self.show_settings_popup()
 
     def open_diagnostics(self):
         path = diagnostic_path()
@@ -248,24 +313,36 @@ class StemalApp:
             log_event("WINDOWS_STARTUP_CONFIG_FAILED", repr(exc))
             self.bridge.error.emit(f"No se pudo actualizar el inicio con Windows: {exc}")
 
-    def open_settings(self):
-        dialog = SettingsDialog(self.settings)
-        if dialog.exec():
-            try:
-                candidate = dialog.values(load_settings())
-            except ValueError as exc:
-                QMessageBox.warning(dialog, "Atajo no válido", str(exc))
+    def save_tray_settings(self, panel):
+        try:
+            _, _, normalized = parse_hotkey(panel.hotkey.hotkey())
+        except ValueError as exc:
+            self.bridge.error.emit(f"Atajo no válido: {exc}")
+            return
+
+        candidate = load_settings()
+        candidate.hotkey = normalized
+        candidate.model_path = panel.model.text().strip()
+        candidate.start_with_windows = panel.startup.isChecked()
+
+        if candidate.hotkey != self.settings.hotkey:
+            if not self._replace_hotkey(candidate.hotkey):
+                self.bridge.error.emit(
+                    f"No se ha podido registrar {candidate.hotkey}. Se conserva el atajo anterior."
+                )
+                panel.set_hotkey(self.settings.hotkey)
                 return
-            if candidate.hotkey != self.settings.hotkey:
-                if not self._replace_hotkey(candidate.hotkey):
-                    QMessageBox.warning(dialog, "Atajo no disponible", "Windows no ha permitido registrar esa combinación. Se conserva el atajo anterior.")
-                    return
-            model_changed = candidate.model_path != self.settings.model_path
-            self.settings = candidate
-            save_settings(self.settings)
-            if model_changed:
-                self.corrector = None
-            self._apply_startup()
+
+        model_changed = candidate.model_path != self.settings.model_path
+        self.settings = candidate
+        save_settings(self.settings)
+        if model_changed:
+            self.corrector = None
+        self._apply_startup()
+        log_event("SETTINGS_SAVED", f"hotkey={self.settings.hotkey} model_configured={bool(self.settings.model_path)}")
+        self.tray.showMessage(
+            "Stemal", "Ajustes guardados", QSystemTrayIcon.MessageIcon.Information, 1800
+        )
 
     def trigger(self):
         log_event("PROCESS_TRIGGERED")
