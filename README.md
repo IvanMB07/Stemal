@@ -1,46 +1,74 @@
 # Stemal
 
-Minimal, privacy-focused local spelling correction for Windows, derived from Stet.
+Stemal es una aplicación mínima para Windows que corrige ortografía en español mediante un modelo GGUF ejecutado localmente. Permanece en la bandeja del sistema y se activa con un atajo global.
 
-## Product goal
+> **Estado:** versión de trabajo `stable/v1.0.0`. La instalación desde Python en el entorno virtual Stable ha sido probada por el usuario. El ejecutable empaquetado con PyInstaller todavía no se considera validado para distribución.
 
-Stemal provides one silent spelling-correction workflow:
+## Funcionalidad
 
-1. Select text in a supported Windows application.
-2. Press `Ctrl + Alt + A`.
-3. Stemal corrects spelling locally in Spanish.
-4. The corrected text replaces the selection without a success notification.
+- Atajo global configurable; valor inicial `Ctrl+Alt+A`.
+- Registro del atajo mediante la API de Windows. Si la combinación está ocupada, se informa del conflicto y se conserva el atajo anterior.
+- Panel de ajustes emergente desde la bandeja: atajo, modelo GGUF, inicio con Windows, diagnóstico y salir.
+- Selección del modelo GGUF por ruta; carga diferida en la primera corrección.
+- Inferencia local con `llama-cpp-python`; no se envía el texto a servicios externos.
+- Corrección ortográfica estricta en español, con validación de cambios y protección de URLs, correos, rutas y código.
+- Mutex de instancia única para evitar dos instancias funcionales simultáneas.
+- Sin historial de textos ni almacenamiento del texto original o corregido.
 
-The application should remain discreet and avoid collecting the text it processes.
+## Instalación y ejecución desde el código
 
-## Scope of version 1.0
+Requiere Windows y Python 3.11.
 
-- Windows only.
-- One global shortcut: `Ctrl + Alt + A`.
-- One correction mode: strict spelling-only correction.
-- Spanish only.
-- Preserve paragraphs, line breaks, lists and text structure.
-- Local GGUF model selected by file path in basic settings.
-- Initial intended model: `Gemma 4 E2B IT UD Q4_K_XL`.
-- No clipboard fallback.
-- No success notifications, chat, alternate modes, profiles, templates, history, undo, accounts, telemetry or persistent logs.
-- Discreet, specific error notifications.
-- Minimal system-tray interface.
-- Basic settings: shortcut, GGUF model path and start with Windows.
-- Start with Windows enabled by default.
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
+python run_stemal.py
+```
 
-## Development principles
+Después, configura en el panel de la bandeja la ruta a un modelo GGUF compatible. La primera carga puede tardar.
 
-- Reuse the original Stet implementation where technically appropriate.
-- Verify dependencies before removing modules.
-- Keep the original Stet source and its license notices traceable.
-- Never commit model weights, secrets, generated binaries or user correction content.
-- Verify behavior with automated tests and real Windows application tests.
+Para una instalación de uso separada del repositorio de desarrollo, utiliza una copia de trabajo Stable con su propio entorno virtual. No ejecutes simultáneamente la instalación Stable y la de desarrollo: el mutex de instancia única evita una segunda instancia funcional.
 
-## Project status
+## Atajo de ratón
 
-Requirements are captured in [docs/requirements/v1.0.md](docs/requirements/v1.0.md). Architecture and implementation decisions remain subject to inspection and approval.
+Stemal no remapea botones del ratón por sí mismo. Si se desea activar la corrección con un botón lateral, puede utilizarse una herramienta externa de remapeo y asignarle el atajo configurado en Stemal. No se debe asignar `Ctrl+A`: selecciona todo el contenido del control enfocado.
 
-## License
+## Captura e inserción: limitaciones conocidas
 
-This project is derived from Stet. Its licensing and retained third-party notices must be reviewed before redistribution. See [NOTICE.md](NOTICE.md).
+La ruta primaria utiliza UI Automation para leer una selección y entrada Unicode directa para sustituirla. La implementación también contiene rutas alternativas de portapapeles cuando UI Automation no puede leer la selección o cuando no se puede completar la sustitución directa. Estas rutas tienen limitaciones: la restauración del portapapeles conserva texto plano, no necesariamente todos sus formatos, y dependen de la aplicación de destino.
+
+**Importante:** el fallback de captura mediante portapapeles está en conflicto con el requisito aprobado de no utilizarlo para capturar texto. El permiso posterior para un fallback de inserción no autoriza automáticamente el fallback de captura. Este punto está registrado para decisión en [Estado actual del proyecto](docs/estado-actual.md#d-01--captura-mediante-portapapeles).
+
+La compatibilidad de UI Automation varía según la aplicación. No se declara compatibilidad universal.
+
+## Privacidad y diagnósticos
+
+El código no registra el texto seleccionado ni el corregido. No obstante, la implementación actual escribe metadatos de ejecución y errores en `%LOCALAPPDATA%\\Stemal\\diagnostics.log`. Esto entra en conflicto con el requisito original de no mantener logs persistentes y está pendiente de decisión. Detalles en [Estado actual del proyecto](docs/estado-actual.md#d-02--persistencia-de-diagnósticos).
+
+El ajuste de inicio con Windows utiliza la clave Run del usuario actual. Si se configura además un acceso directo en la carpeta Inicio, deben revisarse ambos mecanismos para evitar un doble arranque.
+
+## Pruebas y evaluación
+
+Ejecutar las pruebas:
+
+```powershell
+python -m pytest --cov=stemal --cov-report=term-missing
+```
+
+Evaluar el modelo con el conjunto fijo:
+
+```powershell
+python scripts/evaluate_corrections.py --model "C:\ruta\al\modelo.gguf"
+```
+
+La evaluación compara los resultados exactos con casos de corrección, texto limpio, puntuación, formato, contenido protegido y ambigüedad. La tasa exacta es una métrica del conjunto y del entorno de ejecución; no representa por sí sola la calidad lingüística general. No se deben versionar resultados que contengan texto privado.
+
+## Documentación
+
+- [Estado actual, decisiones, validaciones y pendientes](docs/estado-actual.md)
+- [Requisitos funcionales v1.0](docs/requirements/v1.0.md)
+
+## Licencia y proyecto de origen
+
+Stemal deriva de Stet 1.5.0. Deben conservarse los avisos de copyright y cumplirse las obligaciones de la licencia GPL-3.0 del proyecto de origen. Consulta los archivos de licencia incluidos en el repositorio.
