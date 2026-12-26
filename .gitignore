@@ -7,3 +7,5 @@ dist/
 *.log
 *.egg-info/
 evaluation/last_run.json
+
+/target/

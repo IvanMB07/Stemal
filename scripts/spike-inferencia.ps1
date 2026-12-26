@@ -33,9 +33,9 @@ Write-Host "`nDispositivos Vulkan detectados:"
 & $server --list-devices
 
 $apiKey = [guid]::NewGuid().ToString("N")
-$args = @("-m", $Model, "-ngl", "99", "-c", "$Ctx",
-          "--host", "127.0.0.1", "--port", "$Port",
-          "--api-key", $apiKey, "--no-webui")
+$args = @("-m", $Model, "-ngl", "99", "-np", "1", "--device", "Vulkan1", "-c", "$Ctx",
+    "--host", "127.0.0.1", "--port", "$Port",
+    "--api-key", $apiKey, "--no-webui")
 Write-Host "`nArrancando llama-server (build $build, Vulkan, -ngl 99, ctx $Ctx)..."
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $proc = Start-Process -FilePath $server -ArgumentList $args -PassThru -WindowStyle Hidden
@@ -45,15 +45,16 @@ try {
         try {
             $r = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/health" -TimeoutSec 2 -UseBasicParsing
             if ($r.StatusCode -eq 200) { $ready = $true; break }
-        } catch { Start-Sleep -Milliseconds 200 }
+        }
+        catch { Start-Sleep -Milliseconds 200 }
     }
     if (-not $ready) { throw "El servidor no respondió a /health en 180 s." }
     Write-Host ("Tiempo hasta /health OK: {0:N2} s" -f $sw.Elapsed.TotalSeconds)
 
     $body = @{
-        model = "stemal"
+        model       = "stemal"
         temperature = 0.0
-        messages = @(
+        messages    = @(
             @{ role = "system"; content = "Eres un corrector ortográfico en español de España. Corrige solo errores ortográficos claros y devuelve únicamente el texto corregido, sin explicaciones." },
             @{ role = "user"; content = "CONTENT_BEGIN`nAyer estube estudiando para el examen de informatica y despues fui a casa.`nCONTENT_END" }
         )
