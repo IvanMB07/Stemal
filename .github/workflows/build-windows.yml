@@ -4,43 +4,39 @@ on:
   pull_request:
     branches: [develop, main]
   push:
-    branches: [develop, 'perf/**']
+    branches: [develop, main, 'feature/**', 'perf/**']
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test-and-build:
+  test:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-          cache: pip
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements-dev.txt pyinstaller
-      - name: Run tests with coverage
-        run: python -m pytest --cov=stemal --cov-report=term-missing --cov-report=xml -q
-      - name: Build executable
-        run: pyinstaller --noconfirm --clean --windowed --name Stemal --collect-submodules llama_cpp --collect-binaries llama_cpp --add-data "stemal/assets/stemal.svg;stemal/assets" run_stemal.py
-      - name: Report distribution size
-        shell: pwsh
-        run: |
-          $files = Get-ChildItem dist/Stemal -Recurse -File
-          $total = ($files | Measure-Object -Property Length -Sum).Sum
-          "Files: $($files.Count)" | Write-Host
-          "Uncompressed size: $([math]::Round($total / 1MB, 2)) MB" | Write-Host
-          $files | Sort-Object Length -Descending | Select-Object -First 20 FullName, @{Name="SizeMB";Expression={[math]::Round($_.Length / 1MB, 2)}} | Format-Table -AutoSize
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run tests
+        run: cargo test --workspace
+
+  build:
+    if: github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build release
+        run: cargo build --release -p stemal
       - name: Upload Windows artifact
-        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: Stemal-Windows
-          path: dist/Stemal/
+          path: target/release/stemal.exe
           if-no-files-found: error
           retention-days: 7
           compression-level: 9

@@ -1,0 +1,614 @@
+[
+  {
+    "id": "typo_01",
+    "category": "typos",
+    "input": "Ayer estube estudiando para el examen.",
+    "expected": "Ayer estuve estudiando para el examen."
+  },
+  {
+    "id": "typo_02",
+    "category": "typos",
+    "input": "Habian muchas personas en la reunion.",
+    "expected": "Habían muchas personas en la reunión."
+  },
+  {
+    "id": "typo_03",
+    "category": "typos",
+    "input": "Mañana tengo clase de informatica.",
+    "expected": "Mañana tengo clase de informática."
+  },
+  {
+    "id": "typo_04",
+    "category": "typos",
+    "input": "Nos vemos el miercoles por la tarde.",
+    "expected": "Nos vemos el miércoles por la tarde."
+  },
+  {
+    "id": "typo_05",
+    "category": "typos",
+    "input": "Todavia no he terminado el trabajo.",
+    "expected": "Todavía no he terminado el trabajo."
+  },
+  {
+    "id": "typo_06",
+    "category": "typos",
+    "input": "Este ejercicio es muy dificil.",
+    "expected": "Este ejercicio es muy difícil."
+  },
+  {
+    "id": "typo_07",
+    "category": "typos",
+    "input": "Despues iremos a comprar.",
+    "expected": "Después iremos a comprar."
+  },
+  {
+    "id": "typo_08",
+    "category": "typos",
+    "input": "Tambien necesito comprar un lapiz.",
+    "expected": "También necesito comprar un lápiz."
+  },
+  {
+    "id": "typo_09",
+    "category": "typos",
+    "input": "El arbol del jardin es muy alto.",
+    "expected": "El árbol del jardín es muy alto."
+  },
+  {
+    "id": "typo_10",
+    "category": "typos",
+    "input": "Lo he resuelto bastante rapido.",
+    "expected": "Lo he resuelto bastante rápido."
+  },
+  {
+    "id": "typo_11",
+    "category": "typos",
+    "input": "Es mas facil de lo que parece.",
+    "expected": "Es más fácil de lo que parece."
+  },
+  {
+    "id": "typo_12",
+    "category": "typos",
+    "input": "Estoy aprendiendo ingles este año.",
+    "expected": "Estoy aprendiendo inglés este año."
+  },
+  {
+    "id": "typo_13",
+    "category": "typos",
+    "input": "Te lo digo de corazon.",
+    "expected": "Te lo digo de corazón."
+  },
+  {
+    "id": "typo_14",
+    "category": "typos",
+    "input": "Tengo que preparar los examenes finales.",
+    "expected": "Tengo que preparar los exámenes finales."
+  },
+  {
+    "id": "typo_15",
+    "category": "typos",
+    "input": "Ojala podamos terminarlo hoy.",
+    "expected": "Ojalá podamos terminarlo hoy."
+  },
+  {
+    "id": "clean_01",
+    "category": "clean",
+    "input": "Mañana tengo que entregar el proyecto de ingeniería.",
+    "expected": "Mañana tengo que entregar el proyecto de ingeniería."
+  },
+  {
+    "id": "clean_02",
+    "category": "clean",
+    "input": "Ayer estuve estudiando durante dos horas.",
+    "expected": "Ayer estuve estudiando durante dos horas."
+  },
+  {
+    "id": "clean_03",
+    "category": "clean",
+    "input": "¿Puedes llamarme cuando llegues a casa?",
+    "expected": "¿Puedes llamarme cuando llegues a casa?"
+  },
+  {
+    "id": "clean_04",
+    "category": "clean",
+    "input": "No sé si podré asistir a la reunión.",
+    "expected": "No sé si podré asistir a la reunión."
+  },
+  {
+    "id": "clean_05",
+    "category": "clean",
+    "input": "El informe está terminado y lo he enviado esta mañana.",
+    "expected": "El informe está terminado y lo he enviado esta mañana."
+  },
+  {
+    "id": "punct_01",
+    "category": "punctuation",
+    "input": "Hola, ¿cómo estás? Espero que todo vaya bien.",
+    "expected": "Hola, ¿cómo estás? Espero que todo vaya bien."
+  },
+  {
+    "id": "punct_02",
+    "category": "punctuation",
+    "input": "Si puedes, avísame; si no, no pasa nada.",
+    "expected": "Si puedes, avísame; si no, no pasa nada."
+  },
+  {
+    "id": "format_01",
+    "category": "format",
+    "input": "Ayer estube en clase.\nDespues fui a casa.",
+    "expected": "Ayer estuve en clase.\nDespués fui a casa."
+  },
+  {
+    "id": "format_02",
+    "category": "format",
+    "input": "Lista de tareas:\n- Comprar lapiz\n- Estudiar informatica\n- Enviar el correo",
+    "expected": "Lista de tareas:\n- Comprar lápiz\n- Estudiar informática\n- Enviar el correo"
+  },
+  {
+    "id": "format_03",
+    "category": "format",
+    "input": "Primer parrafo sin errores.\n\nSegundo parrafo con una errata: estube.",
+    "expected": "Primer párrafo sin errores.\n\nSegundo párrafo con una errata: estuve."
+  },
+  {
+    "id": "protected_01",
+    "category": "protected",
+    "input": "Visita https://example.com para ver la informacion.",
+    "expected": "Visita https://example.com para ver la información."
+  },
+  {
+    "id": "protected_02",
+    "category": "protected",
+    "input": "Escribe a soporte@example.com si tienes algun problema.",
+    "expected": "Escribe a soporte@example.com si tienes algún problema."
+  },
+  {
+    "id": "protected_03",
+    "category": "protected",
+    "input": "Ejecuta `npm install` y despues inicia la aplicacion.",
+    "expected": "Ejecuta `npm install` y después inicia la aplicación."
+  },
+  {
+    "id": "ambiguous_01",
+    "category": "ambiguous",
+    "input": "El vino que compramos ayer es excelente.",
+    "expected": "El vino que compramos ayer es excelente."
+  },
+  {
+    "id": "ambiguous_02",
+    "category": "ambiguous",
+    "input": "Espero que venga cuando pueda.",
+    "expected": "Espero que venga cuando pueda."
+  },
+  {
+    "id": "structure_01",
+    "category": "format",
+    "input": "  Todavia no he terminado.  ",
+    "expected": "  Todavía no he terminado.  "
+  },
+  {
+    "id": "structure_02",
+    "category": "format",
+    "input": "Primera linea\tSegunda linea con un error: dificil.",
+    "expected": "Primera línea\tSegunda línea con un error: difícil."
+  },
+  {
+    "id": "typo_16",
+    "category": "typos",
+    "input": "Voy a hechar un vistazo al documento.",
+    "expected": "Voy a echar un vistazo al documento."
+  },
+  {
+    "id": "typo_17",
+    "category": "typos",
+    "input": "No se si biene mañana a clase.",
+    "expected": "No sé si viene mañana a clase."
+  },
+  {
+    "id": "typo_18",
+    "category": "typos",
+    "input": "El tubo que compramos es de plastico.",
+    "expected": "El tubo que compramos es de plástico."
+  },
+  {
+    "id": "typo_19",
+    "category": "typos",
+    "input": "Haver si terminamos pronto el proyecto.",
+    "expected": "A ver si terminamos pronto el proyecto."
+  },
+  {
+    "id": "typo_20",
+    "category": "typos",
+    "input": "La jente del pueblo es muy amable.",
+    "expected": "La gente del pueblo es muy amable."
+  },
+  {
+    "id": "typo_21",
+    "category": "typos",
+    "input": "Tengo que recojer el paquete en correos.",
+    "expected": "Tengo que recoger el paquete en correos."
+  },
+  {
+    "id": "typo_22",
+    "category": "typos",
+    "input": "El coche esta aparcado en la caye de al lado.",
+    "expected": "El coche está aparcado en la calle de al lado."
+  },
+  {
+    "id": "typo_23",
+    "category": "typos",
+    "input": "Ayer yovio durante toda la tarde.",
+    "expected": "Ayer llovió durante toda la tarde."
+  },
+  {
+    "id": "typo_24",
+    "category": "typos",
+    "input": "La zapateria cierra a las ocho.",
+    "expected": "La zapatería cierra a las ocho."
+  },
+  {
+    "id": "typo_25",
+    "category": "typos",
+    "input": "Escribi el mensaje con mucho cuidado.",
+    "expected": "Escribí el mensaje con mucho cuidado."
+  },
+  {
+    "id": "typo_26",
+    "category": "typos",
+    "input": "El medico me ha recetado reposo.",
+    "expected": "El médico me ha recetado reposo."
+  },
+  {
+    "id": "typo_27",
+    "category": "typos",
+    "input": "La pelicula empieza a las diez.",
+    "expected": "La película empieza a las diez."
+  },
+  {
+    "id": "typo_28",
+    "category": "typos",
+    "input": "Compramos pan, leche y azucar.",
+    "expected": "Compramos pan, leche y azúcar."
+  },
+  {
+    "id": "typo_29",
+    "category": "typos",
+    "input": "El autobus llega con retraso.",
+    "expected": "El autobús llega con retraso."
+  },
+  {
+    "id": "typo_30",
+    "category": "typos",
+    "input": "Tengo un examen de matematicas el lunes.",
+    "expected": "Tengo un examen de matemáticas el lunes."
+  },
+  {
+    "id": "typo_31",
+    "category": "typos",
+    "input": "La habitacion es bastante amplia.",
+    "expected": "La habitación es bastante amplia."
+  },
+  {
+    "id": "typo_32",
+    "category": "typos",
+    "input": "No entiendo la explicacion del profesor.",
+    "expected": "No entiendo la explicación del profesor."
+  },
+  {
+    "id": "typo_33",
+    "category": "typos",
+    "input": "El telefono esta cargando en la cocina.",
+    "expected": "El teléfono está cargando en la cocina."
+  },
+  {
+    "id": "typo_34",
+    "category": "typos",
+    "input": "Fuimos a la playa el sabado pasado.",
+    "expected": "Fuimos a la playa el sábado pasado."
+  },
+  {
+    "id": "typo_35",
+    "category": "typos",
+    "input": "La cancion que suena es muy bonita.",
+    "expected": "La canción que suena es muy bonita."
+  },
+  {
+    "id": "typo_36",
+    "category": "typos",
+    "input": "Necesito un boligrafo azul para firmar.",
+    "expected": "Necesito un bolígrafo azul para firmar."
+  },
+  {
+    "id": "typo_37",
+    "category": "typos",
+    "input": "El pajaro esta en la rama del arbol.",
+    "expected": "El pájaro está en la rama del árbol."
+  },
+  {
+    "id": "typo_38",
+    "category": "typos",
+    "input": "Hizimos el trabajo en grupo.",
+    "expected": "Hicimos el trabajo en grupo."
+  },
+  {
+    "id": "typo_39",
+    "category": "typos",
+    "input": "La oficina esta en el tercer piso.",
+    "expected": "La oficina está en el tercer piso."
+  },
+  {
+    "id": "typo_40",
+    "category": "typos",
+    "input": "Mañana bolvere temprano a casa.",
+    "expected": "Mañana volveré temprano a casa."
+  },
+  {
+    "id": "clean_06",
+    "category": "clean",
+    "input": "El tren sale a las nueve y cuarto de la mañana.",
+    "expected": "El tren sale a las nueve y cuarto de la mañana."
+  },
+  {
+    "id": "clean_07",
+    "category": "clean",
+    "input": "¿Has visto mis llaves? Estaban encima de la mesa.",
+    "expected": "¿Has visto mis llaves? Estaban encima de la mesa."
+  },
+  {
+    "id": "clean_08",
+    "category": "clean",
+    "input": "La reunión se ha aplazado hasta el jueves.",
+    "expected": "La reunión se ha aplazado hasta el jueves."
+  },
+  {
+    "id": "clean_09",
+    "category": "clean",
+    "input": "Me gusta mucho el café con leche por las mañanas.",
+    "expected": "Me gusta mucho el café con leche por las mañanas."
+  },
+  {
+    "id": "clean_10",
+    "category": "clean",
+    "input": "El niño juega en el parque con sus amigos.",
+    "expected": "El niño juega en el parque con sus amigos."
+  },
+  {
+    "id": "clean_11",
+    "category": "clean",
+    "input": "Tengo que ir al supermercado a comprar fruta.",
+    "expected": "Tengo que ir al supermercado a comprar fruta."
+  },
+  {
+    "id": "clean_12",
+    "category": "clean",
+    "input": "La biblioteca cierra los domingos por la tarde.",
+    "expected": "La biblioteca cierra los domingos por la tarde."
+  },
+  {
+    "id": "clean_13",
+    "category": "clean",
+    "input": "¿Cuánto cuesta el billete de ida y vuelta?",
+    "expected": "¿Cuánto cuesta el billete de ida y vuelta?"
+  },
+  {
+    "id": "clean_14",
+    "category": "clean",
+    "input": "El examen de historia fue más fácil de lo esperado.",
+    "expected": "El examen de historia fue más fácil de lo esperado."
+  },
+  {
+    "id": "clean_15",
+    "category": "clean",
+    "input": "Nos vemos mañana en la puerta de la universidad.",
+    "expected": "Nos vemos mañana en la puerta de la universidad."
+  },
+  {
+    "id": "clean_16",
+    "category": "clean",
+    "input": "El libro que me prestaste es muy interesante.",
+    "expected": "El libro que me prestaste es muy interesante."
+  },
+  {
+    "id": "clean_17",
+    "category": "clean",
+    "input": "Hoy hace sol, así que iremos a pasear.",
+    "expected": "Hoy hace sol, así que iremos a pasear."
+  },
+  {
+    "id": "clean_18",
+    "category": "clean",
+    "input": "La farmacia de guardia está en la plaza mayor.",
+    "expected": "La farmacia de guardia está en la plaza mayor."
+  },
+  {
+    "id": "clean_19",
+    "category": "clean",
+    "input": "He dejado el coche en el taller esta mañana.",
+    "expected": "He dejado el coche en el taller esta mañana."
+  },
+  {
+    "id": "clean_20",
+    "category": "clean",
+    "input": "El té está demasiado caliente todavía.",
+    "expected": "El té está demasiado caliente todavía."
+  },
+  {
+    "id": "punct_03",
+    "category": "punctuation",
+    "input": "¡Qué alegría verte por aquí!",
+    "expected": "¡Qué alegría verte por aquí!"
+  },
+  {
+    "id": "punct_04",
+    "category": "punctuation",
+    "input": "Compré manzanas, peras, plátanos y uvas.",
+    "expected": "Compré manzanas, peras, plátanos y uvas."
+  },
+  {
+    "id": "punct_05",
+    "category": "punctuation",
+    "input": "¿Vienes mañana? Si no puedes, avísame.",
+    "expected": "¿Vienes mañana? Si no puedes, avísame."
+  },
+  {
+    "id": "punct_06",
+    "category": "punctuation",
+    "input": "El resultado fue claro: ganamos por tres goles.",
+    "expected": "El resultado fue claro: ganamos por tres goles."
+  },
+  {
+    "id": "punct_07",
+    "category": "punctuation",
+    "input": "No lo sé... Quizá mañana lo sepamos.",
+    "expected": "No lo sé... Quizá mañana lo sepamos."
+  },
+  {
+    "id": "format_04",
+    "category": "format",
+    "input": "Tareas de hoy:\n- Repasar apuntes\n- Hacer ejercicios\n- Llamar a Ana",
+    "expected": "Tareas de hoy:\n- Repasar apuntes\n- Hacer ejercicios\n- Llamar a Ana"
+  },
+  {
+    "id": "format_05",
+    "category": "format",
+    "input": "1. Abrir el programa\n2. Cargar el archivo\n3. Guardar los cambios",
+    "expected": "1. Abrir el programa\n2. Cargar el archivo\n3. Guardar los cambios"
+  },
+  {
+    "id": "format_06",
+    "category": "format",
+    "input": "Primera parte del informe.\n\nSegunda parte del informe.",
+    "expected": "Primera parte del informe.\n\nSegunda parte del informe."
+  },
+  {
+    "id": "format_07",
+    "category": "format",
+    "input": "- Comprar entradas para el cine\n- Reservar el restaurante",
+    "expected": "- Comprar entradas para el cine\n- Reservar el restaurante"
+  },
+  {
+    "id": "format_08",
+    "category": "format",
+    "input": "Hola equipo,\n\nMañana nos reunimos a las diez.\n\nUn saludo",
+    "expected": "Hola equipo,\n\nMañana nos reunimos a las diez.\n\nUn saludo"
+  },
+  {
+    "id": "format_09",
+    "category": "format",
+    "input": "El codigo esta en la carpeta principal.\nRevisalo cuando puedas.",
+    "expected": "El código está en la carpeta principal.\nRevísalo cuando puedas."
+  },
+  {
+    "id": "format_10",
+    "category": "format",
+    "input": "Lista de la compra:\n- Leche\n- Huevos\n- Pan integral\n- Queso",
+    "expected": "Lista de la compra:\n- Leche\n- Huevos\n- Pan integral\n- Queso"
+  },
+  {
+    "id": "format_11",
+    "category": "format",
+    "input": "  El examen es el viernes.  ",
+    "expected": "  El examen es el viernes.  "
+  },
+  {
+    "id": "protected_04",
+    "category": "protected",
+    "input": "El archivo está en C:\\Users\\Ivan\\Documentos\\informe.pdf y hay que revisarlo.",
+    "expected": "El archivo está en C:\\Users\\Ivan\\Documentos\\informe.pdf y hay que revisarlo."
+  },
+  {
+    "id": "protected_05",
+    "category": "protected",
+    "input": "La función `calcular_total` devuelve la suma de los precios.",
+    "expected": "La función `calcular_total` devuelve la suma de los precios."
+  },
+  {
+    "id": "protected_06",
+    "category": "protected",
+    "input": "Visita https://www.ejemplo.es/ofertas para ver los precios.",
+    "expected": "Visita https://www.ejemplo.es/ofertas para ver los precios."
+  },
+  {
+    "id": "protected_07",
+    "category": "protected",
+    "input": "Mi correo es ivan.moreno@example.com, escríbeme cuando puedas.",
+    "expected": "Mi correo es ivan.moreno@example.com, escríbeme cuando puedas."
+  },
+  {
+    "id": "protected_08",
+    "category": "protected",
+    "input": "El comando es `git status` y luego `git add .`",
+    "expected": "El comando es `git status` y luego `git add .`"
+  },
+  {
+    "id": "protected_09",
+    "category": "protected",
+    "input": "La variable `nombre_usuario` guarda el nombre introducido.",
+    "expected": "La variable `nombre_usuario` guarda el nombre introducido."
+  },
+  {
+    "id": "ambiguous_03",
+    "category": "ambiguous",
+    "input": "El tubo de ensayo está en el laboratorio.",
+    "expected": "El tubo de ensayo está en el laboratorio."
+  },
+  {
+    "id": "ambiguous_04",
+    "category": "ambiguous",
+    "input": "Tu casa está cerca de la mía.",
+    "expected": "Tu casa está cerca de la mía."
+  },
+  {
+    "id": "ambiguous_05",
+    "category": "ambiguous",
+    "input": "Si vienes mañana, trae el libro.",
+    "expected": "Si vienes mañana, trae el libro."
+  },
+  {
+    "id": "ambiguous_06",
+    "category": "ambiguous",
+    "input": "El haya es un árbol muy común en el norte.",
+    "expected": "El haya es un árbol muy común en el norte."
+  },
+  {
+    "id": "ambiguous_07",
+    "category": "ambiguous",
+    "input": "Voy a ver si ha llegado el paquete.",
+    "expected": "Voy a ver si ha llegado el paquete."
+  },
+  {
+    "id": "ambiguous_08",
+    "category": "ambiguous",
+    "input": "Echa la carta en el buzón de la esquina.",
+    "expected": "Echa la carta en el buzón de la esquina."
+  },
+  {
+    "id": "clean_21",
+    "category": "clean",
+    "input": "La reunión es el 15 de marzo a las 10:30.",
+    "expected": "La reunión es el 15 de marzo a las 10:30."
+  },
+  {
+    "id": "clean_22",
+    "category": "clean",
+    "input": "El precio total es de 49,95 euros con envío incluido.",
+    "expected": "El precio total es de 49,95 euros con envío incluido."
+  },
+  {
+    "id": "clean_23",
+    "category": "clean",
+    "input": "María y José vienen a cenar el sábado.",
+    "expected": "María y José vienen a cenar el sábado."
+  },
+  {
+    "id": "clean_24",
+    "category": "clean",
+    "input": "Vivo en Madrid desde hace tres años.",
+    "expected": "Vivo en Madrid desde hace tres años."
+  },
+  {
+    "id": "clean_25",
+    "category": "clean",
+    "input": "El capítulo 5 explica los bucles en Python.",
+    "expected": "El capítulo 5 explica los bucles en Python."
+  }
+]
