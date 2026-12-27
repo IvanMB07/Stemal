@@ -1,27 +1,28 @@
 # Stemal — Project State
 
-Updated: 2026-12-02
+Updated: 2026-12-27
 
-## Implemented in develop
-- Windows tray application, fixed Ctrl+Alt+A hotkey, GGUF path configuration and lazy local llama.cpp model loading.
-- UI Automation selection capture; stable native window handle retained across COM apartment teardown; direct Unicode SendInput insertion using UTF-16 code units.
-- Guarded clipboard insertion fallback only when SendInput reports zero events sent; previous plain-text clipboard content is restored best-effort. No retry after partial insertion.
-- Stet-inspired correction flow: protected inline content (URLs, emails, paths and code), sentence-oriented chunking, Spanish-only prompt, output-structure checks and conservative rewrite rejection.
-- The Stet English typo dictionary is intentionally not reused for Spanish.
-- Pytest coverage includes configuration, correction validation, model adapter, protected content, chunking, Win32 INPUT layout and fallback decision paths.
-- Windows Actions workflow is configured to run pytest-cov and package a PyInstaller artifact when GitHub Actions executes it.
+## Implemented in main
+- Native Win32 tray resident in Rust (`crates/stemal`), configurable global hotkey (default Ctrl+Alt+A), GGUF path selection and start with Windows from the tray menu.
+- Clipboard capture/insertion as the single flow: copy selection, correct, paste, restore previous plain text. Image or file clipboards abort before any keystroke. Terminal-aware chords (Ctrl+Shift+C/V, Shift+Insert for PuTTY), elevated-window (UIPI) rejection.
+- Local inference in a separate `llama-server` sidecar (pinned llama.cpp Vulkan build, SHA256 verified at install), dedicated GPU chosen by name, `enable_thinking=false`, loopback only with a per-launch random key. The sidecar starts on first correction and shuts down after 10 minutes idle.
+- Pure correction pipeline in `crates/stemal-core`: protected inline content (URLs, emails, paths and code), chunking up to 120 words, Spanish-only prompt, word-by-word conservative validation, NFD to NFC normalization.
+- Own charcoal/orange icon in tray, notifications and executable resource.
+- Diagnostics log with size rotation; metadata only, never user text.
+- Windows Actions workflow runs `cargo test --workspace` on PR/push; release build and artifact only on manual dispatch.
+
+## Measured on the user's machine (Lenovo LOQ, RTX 4060 Laptop)
+- Resident idle RAM: 13.4 MB working set (2.1 MB private), 14.8 MB after a correction. The retired Python version used about 150 MB idle.
+- Warm correction: about 314-339 ms. Cold sidecar start: about 2.6 s.
+- Sidecar shutdown after 10 idle minutes verified; resident stays in tray.
+- 112 resident tests and 37 core tests green on Windows and in CI.
 
 ## Not yet verified
-- No successful Windows Actions run/build artifact has been confirmed from the available GitHub Actions results.
-- Windows UI Automation/COM behavior and real target-app support are not tested here.
-- Actual clipboard restoration and paste behavior are not tested on Windows.
-- The exact Gemma GGUF chat template and Spanish correction quality are not verified.
-- PyInstaller executable startup, model loading and startup registry behavior are not verified.
-- No trustworthy coverage percentage has been generated.
+- Automatic start after reboot or sign-in.
+- Exact behaviour in applications outside the user's real use (browser, WhatsApp, editors, terminals).
 
 ## Known limitations
-- UI Automation support depends on the target application and the selected control's exposed TextPattern.
-- Clipboard fallback preserves/restores plain text only; other clipboard formats cannot be guaranteed to survive.
-- A partial SendInput result intentionally aborts without fallback to avoid duplicate insertion.
-- The output similarity/structure checks are heuristics, not semantic proof of preserved meaning.
-- The shortcut is fixed to Ctrl+Alt+A; it is displayed but not user-configurable.
+- Clipboard restore preserves plain text only; rich formats are lost, image/file clipboards abort untouched.
+- Integrated terminals in VS Code/JetBrains are treated as normal editors.
+- The sidecar key travels on its command line, visible to same-user processes; a conscious documented decision.
+- `typo_19` ("Haber si" -> "A ver si") is rejected by design: the validator never replaces one word with two.
