@@ -21,8 +21,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS,
 };
 use windows::Win32::UI::Shell::{
-    ShellExecuteW, Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_ERROR,
-    NIIF_INFO, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
+    ShellExecuteW, Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_USER,
+    NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
@@ -202,11 +202,11 @@ fn tray_remove(hwnd: HWND) {
 fn balloon(hwnd: HWND, kind: NoticeKind, message: &str) {
     let mut data = tray_data(hwnd);
     data.uFlags = NIF_INFO;
-    data.dwInfoFlags = if kind == NoticeKind::Error {
-        NIIF_ERROR
-    } else {
-        NIIF_INFO
-    };
+    // Icono propio en el globo en vez del aspa/info genéricos; el tipo de
+    // aviso ya lo dice el texto.
+    let _ = kind;
+    data.hIcon = tray_icon();
+    data.dwInfoFlags = NIIF_USER;
     copy_to_fixed("Stemal", &mut data.szInfoTitle);
     copy_to_fixed(message, &mut data.szInfo); // máx. 255 unidades UTF-16; se trunca
                                               // SAFETY: `data` es válido durante la llamada.

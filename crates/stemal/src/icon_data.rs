@@ -1,7 +1,7 @@
-//! Bytes de `assets/stemal.ico` (16 a 48 px, PNG), generados desde
-//! `assets/stemal.svg`. Van como array y no con `include_bytes!` para que el
-//! `.ico` binario no tenga que viajar en cada entrega del crate; si se cambia
-//! el diseño, regenerar el `.ico` y este array a la vez.
+// Bytes de `assets/stemal.ico` (16 a 48 px, PNG), generados desde
+// `assets/stemal.svg`. Van como array y no con `include_bytes!` para que el
+// `.ico` binario no tenga que viajar en cada entrega del crate; si se cambia
+// el diseño, regenerar el `.ico` y este array a la vez.
 
 pub const ICO_BYTES: &[u8] = &[
     0, 0, 1, 0, 5, 0, 16, 16, 0, 0, 0, 0, 32, 0, 76, 2,
