@@ -1,46 +1,32 @@
-# Stemal — Notas iniciales de arquitectura
+# Stemal — Notas de arquitectura
 
-Estado: preliminar. No constituye todavía una arquitectura aprobada.
+Estado: vigente desde la migración a Rust (diciembre de 2026). Sustituye a las notas preliminares de la etapa Python/UI Automation.
 
-## Flujo objetivo
+## Flujo
 
-`Global Hotkey → Direct Selection Capture → Strict Spanish Spelling Correction → Replace Selection`
+`Global Hotkey → Clipboard Capture → Strict Spanish Spelling Correction → Paste → Restore Clipboard`
 
-## Responsabilidades previstas
+## Componentes
 
-1. **Hotkey Manager:** registrar y gestionar Ctrl + Alt + A.
-2. **Selection Manager:** obtener la selección mediante accesibilidad directa; sin fallback de portapapeles.
-3. **Correction Engine:** preparar la petición Spelling Only en español, invocar el modelo y validar la salida.
-4. **Model Manager:** cargar y mantener el backend y el GGUF seleccionado.
-5. **Text Replacement:** devolver el resultado al control original de forma segura.
-6. **Tray & Settings:** estado mínimo, ruta GGUF, atajo y arranque con Windows.
-7. **Error Notifier:** avisos específicos, discretos y no persistentes.
+1. **Residente Win32** (`crates/stemal`): ventana oculta, bucle de mensajes, atajo global, bandeja con menú nativo, icono propio y mutex de instancia única. Sin async: un hilo de interfaz y un hilo de trabajo.
+2. **Flujo de portapapeles** (`flow` sobre el trait `Desktop`): máquina de estados pura y testeable con escritorio simulado. Fija la ventana destino, espera a que se suelten los modificadores, comprueba identidad de ventana y secuencia del portapapeles, y restaura solo si el contenido sigue siendo el propio. Imagen o archivos abortan antes de enviar teclas.
+3. **Núcleo de corrección** (`crates/stemal-core`): pipeline puro sin E/S tras el trait `Inferencer`. Enmascara protegidos (URLs, correos, rutas, código), trocea en fragmentos de hasta 120 palabras, envuelve con delimitadores y valida palabra a palabra que solo haya sustituciones ortográficas seguras.
+4. **Sidecar de inferencia**: `llama-server` oficial precompilado (Vulkan, versión y SHA256 fijados), lanzado en el instante del atajo para solapar carga y captura, en un Job object con `KILL_ON_JOB_CLOSE`. Escucha solo en 127.0.0.1 con puerto efímero y clave aleatoria; la identidad se verifica antes de enviar texto. Se apaga tras 10 minutos de inactividad para que el modelo no cueste RAM en reposo.
+5. **Configuración**: mismo fichero y formato que la versión Python (`%APPDATA%\Stemal\settings.json`), claves desconocidas conservadas.
+6. **Diagnósticos**: log local con rotación por tamaño, metadatos de etapas y errores, nunca texto del usuario.
 
 ## Restricciones
 
 - Windows exclusivamente.
-- Procesamiento local.
-- Sin almacenamiento del texto.
-- Sin historial, undo, chat, perfiles, plantillas o modos alternativos.
-- Sin notificaciones de éxito.
-- Sin portapapeles como fallback.
+- Procesamiento local; el texto no sale del equipo.
+- Sin almacenamiento del texto, historial, cuentas, sincronización ni telemetría.
+- Sin avisos de éxito; errores discretos.
+- Dependencias mínimas: `windows`, `serde_json`, `ureq` sin TLS en el residente; `regex` en el núcleo.
 
-## Reutilización por verificar
+## Decisiones relevantes
 
-Inspeccionar el código fuente original de Stet para confirmar responsabilidades y dependencias de:
-- Captura y sustitución mediante UI Automation.
-- Broker Rust e IPC.
-- Motor llama.cpp y carga de GGUF.
-- Pipeline Spelling Only.
-- Validación y protección de segmentos.
-- Bandeja del sistema y configuración de inicio.
-
-No se asumirán rutas de archivos, interfaces o contratos hasta inspeccionar el commit fuente que se incorpore al repositorio.
-
-## Riesgos arquitectónicos
-
-- UI Automation no ofrece compatibilidad uniforme entre aplicaciones.
-- El control objetivo puede cambiar o perder el foco durante la inferencia.
-- La salida de un LLM puede alterar estructura aun con instrucciones estrictas; hace falta validación.
-- Eliminar el fallback de portapapeles reduce la cobertura de aplicaciones compatibles.
-- El backend puede tener dependencias o configuración propias que deban mantenerse.
+- **Portapapeles como vía única**: UI Automation no funcionaba de forma fiable en las aplicaciones de uso real; el portapapeles sí. Decisión del usuario, cerrada.
+- **Proceso separado para inferencia**: descargar el modelo dentro del mismo proceso no garantiza devolver la memoria; matar el sidecar sí. El residente en reposo queda en ~13 MB.
+- **Vulkan antes que CUDA**: build oficial precompilada, GPU dedicada elegida por nombre para no caer en la integrada.
+- **`enable_thinking=false` obligatorio**: sin ello el modelo razona y la corrección pasa de ~0,4 s a ~5 s.
+- **Constantes, no ajustes**: timeout de inactividad y tamaño de fragmento son constantes del código.

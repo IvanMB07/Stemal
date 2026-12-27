@@ -1,5 +1,7 @@
 # Stet 1.5.0 — Mapa de reutilización para Stemal
 
+> Nota (2026-12-27): documento histórico de la etapa inicial. La arquitectura vigente está en `docs/architecture/architecture-notes.md`.
+
 Estado: análisis estático del ZIP `Stet-main.zip`; no se han ejecutado Stet ni sus pruebas en Windows. Las rutas y contratos deberán confirmarse al incorporar el código fuente al repositorio.
 
 ## Hallazgos confirmados en el código inspeccionado
