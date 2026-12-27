@@ -15,7 +15,7 @@ use windows::Win32::Foundation::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::{
-    SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    GetDpiForWindow, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS,
@@ -208,13 +208,23 @@ fn tray_remove(hwnd: HWND) {
     }
 }
 
+/// Los avisos de Windows 11 dibujan el icono del globo a 40 DIP; crear el
+/// HICON a ese tamaño físico evita que el shell lo reescale.
+fn balloon_icon_size(hwnd: HWND) -> u32 {
+    // SAFETY: ventana propia; si la consulta falla, se asume 96 DPI.
+    let dpi = unsafe { GetDpiForWindow(hwnd) };
+    let dpi = if dpi == 0 { 96 } else { dpi };
+    ((40 * dpi + 48) / 96).clamp(16, 256)
+}
+
 fn balloon(hwnd: HWND, kind: NoticeKind, message: &str) {
     let mut data = tray_data(hwnd);
     data.uFlags = NIF_INFO;
     // Icono propio en el globo en vez del aspa/info genéricos; el tipo de
-    // aviso ya lo dice el texto.
+    // aviso ya lo dice el texto. La cabecera («stemal.exe») usa el icono
+    // genérico del shell: NOTIFYICONDATAW no permite cambiarla.
     let _ = kind;
-    data.hIcon = icon_at_size(64);
+    data.hBalloonIcon = icon_at_size(balloon_icon_size(hwnd));
     data.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON;
     copy_to_fixed("Stemal", &mut data.szInfoTitle);
     copy_to_fixed(message, &mut data.szInfo); // máx. 255 unidades UTF-16; se trunca

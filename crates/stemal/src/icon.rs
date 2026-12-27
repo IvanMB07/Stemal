@@ -53,7 +53,7 @@ mod tests {
 
     #[test]
     fn embedded_ico_has_all_sizes_as_png() {
-        for size in [16, 20, 24, 32, 48, 64, 96, 128] {
+        for size in [16, 20, 24, 28, 32, 40, 48, 50, 56, 60, 64, 70, 80, 96, 128] {
             let entry = ico_entry(size).expect("entrada");
             assert_eq!(&entry[..4], b"\x89PNG", "tamaño {size}");
         }
@@ -61,7 +61,7 @@ mod tests {
 
     #[test]
     fn ico_entry_picks_closest_size() {
-        // 30 px está entre 24 y 32: debe dar la de 32 (distancia 2 < 6).
+        // 30 px está entre 28 y 32: en empate elige la mayor.
         assert_eq!(ico_entry(30), ico_entry(32));
         // Por encima del máximo, la mayor.
         assert_eq!(ico_entry(512), ico_entry(128));
