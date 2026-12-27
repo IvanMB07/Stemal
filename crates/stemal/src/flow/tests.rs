@@ -726,11 +726,32 @@ fn selection_length_limit_matches_python() {
 }
 
 #[test]
-fn non_text_previous_clipboard_is_cleared_and_logged() {
+fn non_text_previous_clipboard_aborts_before_any_key_and_is_left_untouched() {
+    // Una imagen o una lista de archivos no se puede restaurar: no se destruye.
     let d = Fake::new(Some("Hola"), ClipContent::Other);
-    capture(&d, TARGET, &d.cfg()).unwrap();
-    assert_eq!(*d.clip.borrow(), ClipContent::Empty);
-    assert!(d.logged("CLIPBOARD_NON_TEXT_NOT_RESTORED"));
+    assert_eq!(
+        capture(&d, TARGET, &d.cfg()),
+        Err(FlowError::ClipboardUnpreservable)
+    );
+    assert!(d.sent.borrow().is_empty());
+    assert_eq!(*d.clip.borrow(), ClipContent::Other);
+    assert_eq!(d.seq.get(), 1, "ni una escritura");
+}
+
+#[test]
+fn non_text_clipboard_at_paste_time_aborts_without_writing() {
+    let d = Fake::new(Some("Hola"), text("previo"));
+    let cap = captured(&d);
+    *d.clip.borrow_mut() = ClipContent::Other; // el usuario copió una imagen entre medias
+    d.seq.set(d.seq.get() + 1);
+    let seq = d.seq.get();
+    assert_eq!(
+        replace(&d, &cap.text, "Hola!", &cap, &d.cfg()),
+        Err(FlowError::ClipboardUnpreservable)
+    );
+    assert_eq!(*d.clip.borrow(), ClipContent::Other);
+    assert_eq!(d.seq.get(), seq);
+    assert!(d.pastes().is_empty());
 }
 
 #[test]

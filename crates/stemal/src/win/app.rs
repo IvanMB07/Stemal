@@ -619,6 +619,22 @@ fn install_panic_hook() {
     }));
 }
 
+/// Toma el mutex de instancia única de la versión Python. `None` si ya existía
+/// (el Python está en marcha). Mientras se conserve el manejador, el Python no
+/// puede arrancar.
+fn claim_python_mutex() -> Option<OwnedHandle> {
+    let name = wide(config::PYTHON_MUTEX_NAME);
+    // SAFETY: nombre con NUL final; `GetLastError` se lee justo tras la llamada.
+    unsafe {
+        let handle = CreateMutexW(None, false, PCWSTR(name.as_ptr())).ok()?;
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            drop(OwnedHandle(handle));
+            return None;
+        }
+        Some(OwnedHandle(handle))
+    }
+}
+
 pub fn run() -> i32 {
     install_panic_hook();
     // SAFETY: antes de crear ventanas.
@@ -628,7 +644,8 @@ pub fn run() -> i32 {
 
     // Instancia única. Nombre distinto al del Python para poder convivir en las pruebas.
     // SAFETY: nombre con NUL final.
-    let mutex = unsafe { CreateMutexW(None, false, w!("Local\\Stemal.Rust.SingleInstance")) };
+    let own_name = wide(config::RUST_MUTEX_NAME);
+    let mutex = unsafe { CreateMutexW(None, false, PCWSTR(own_name.as_ptr())) };
     let _mutex = match mutex {
         Ok(handle) => OwnedHandle(handle),
         Err(_) => {
@@ -649,6 +666,24 @@ pub fn run() -> i32 {
         );
         return 0;
     }
+    // Exclusión con la versión Python (mismo atajo y mismos ajustes).
+    let exclusive = config::exclusive_with_python(std::env::var_os("STEMAL_CONFIG_PATH").is_some());
+    let _python_guard = if exclusive {
+        match claim_python_mutex() {
+            Some(guard) => Some(guard),
+            None => {
+                log_event("PYTHON_INSTANCE_RUNNING", None);
+                message_box(
+                    None,
+                    "La versión Python de Stemal se está ejecutando y usa el mismo atajo y los mismos ajustes. Ciérrala (icono de la bandeja → Salir) y abre Stemal de nuevo.",
+                    true,
+                );
+                return 2;
+            }
+        }
+    } else {
+        None
+    };
 
     let loaded = config::load(&config::config_path());
     let settings = loaded.settings.clone();

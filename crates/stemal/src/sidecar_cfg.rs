@@ -278,32 +278,21 @@ pub fn command_line(exe: &str, args: &[String]) -> String {
     line
 }
 
-/// Orden de búsqueda: variable de entorno, `<exe>\llama\`, y el spike del
-/// usuario en `%LOCALAPPDATA%\Stemal-spike\*\llama-server.exe`.
-pub fn find_server_exe(
-    env_override: Option<&str>,
-    exe_dir: Option<&Path>,
-    local_app_data: Option<&Path>,
-) -> Option<PathBuf> {
+/// Orden de búsqueda: variable de entorno (si está definida, manda: no se
+/// cae a otras rutas), `<exe>\llama\llama-server.exe` y `<exe>\llama-server.exe`.
+/// Ya no se busca en `Stemal-spike`: la instalación lleva su propia copia.
+pub fn find_server_exe(env_override: Option<&str>, exe_dir: Option<&Path>) -> Option<PathBuf> {
     if let Some(p) = env_override.filter(|p| !p.trim().is_empty()) {
         let p = PathBuf::from(p);
         return p.is_file().then_some(p);
     }
-    if let Some(dir) = exe_dir {
-        let p = dir.join("llama").join("llama-server.exe");
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-    let spike = local_app_data?.join("Stemal-spike");
-    let mut candidates: Vec<PathBuf> = std::fs::read_dir(&spike)
-        .ok()?
-        .filter_map(|e| e.ok())
-        .map(|e| e.path().join("llama-server.exe"))
-        .filter(|p| p.is_file())
-        .collect();
-    candidates.sort();
-    candidates.pop() // la versión de nombre mayor (b13710 > b9000 solo por orden léxico; basta para el spike)
+    let dir = exe_dir?;
+    [
+        dir.join("llama").join("llama-server.exe"),
+        dir.join("llama-server.exe"),
+    ]
+    .into_iter()
+    .find(|p| p.is_file())
 }
 
 pub fn idle_expired(last_used_ms: u64, now_ms: u64) -> bool {
@@ -489,37 +478,22 @@ Available devices:
     }
 
     #[test]
-    fn exe_search_order() {
+    fn exe_search_order_is_env_then_llama_folder_then_root() {
         let t = std::env::temp_dir().join(format!("stemal-sc-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&t);
-        std::fs::create_dir_all(t.join("app").join("llama")).unwrap();
-        std::fs::create_dir_all(t.join("lad").join("Stemal-spike").join("b13710")).unwrap();
-        let spike = t
-            .join("lad")
-            .join("Stemal-spike")
-            .join("b13710")
-            .join("llama-server.exe");
-        std::fs::write(&spike, b"").unwrap();
-        let lad = t.join("lad");
         let app = t.join("app");
-        assert_eq!(
-            find_server_exe(None, Some(&app), Some(&lad)),
-            Some(spike.clone())
-        );
+        std::fs::create_dir_all(app.join("llama")).unwrap();
+        assert_eq!(find_server_exe(None, Some(&app)), None, "vacío: no hay servidor");
+        let root = app.join("llama-server.exe");
+        std::fs::write(&root, b"").unwrap();
+        assert_eq!(find_server_exe(None, Some(&app)), Some(root.clone()));
         let own = app.join("llama").join("llama-server.exe");
         std::fs::write(&own, b"").unwrap();
-        assert_eq!(
-            find_server_exe(None, Some(&app), Some(&lad)),
-            Some(own.clone())
-        );
-        assert_eq!(
-            find_server_exe(Some(own.to_str().unwrap()), None, None),
-            Some(own)
-        );
-        assert_eq!(
-            find_server_exe(Some("Z:\\no\\existe.exe"), Some(&app), Some(&lad)),
-            None
-        );
+        assert_eq!(find_server_exe(None, Some(&app)), Some(own.clone()), "llama\\ gana a la raíz");
+        assert_eq!(find_server_exe(Some(root.to_str().unwrap()), None), Some(root));
+        assert_eq!(find_server_exe(Some("Z:\\no\\existe.exe"), Some(&app)), None, "el override no cae a otras rutas");
+        assert_eq!(find_server_exe(Some("  "), Some(&app)), Some(own), "override en blanco = sin override");
+        assert_eq!(find_server_exe(None, None), None);
         let _ = std::fs::remove_dir_all(&t);
     }
 

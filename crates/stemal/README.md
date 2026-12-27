@@ -4,15 +4,13 @@ Binario residente de Stemal para Windows 11: atajo global, bandeja del sistema,
 flujo de portapapeles (Ctrl+C → corregir → Ctrl+V → restaurar) y cliente del
 sidecar `llama-server` detrás del trait `Inferencer` de `stemal-core`.
 
-> **Estado honesto:** yo no he compilado ni ejecutado este crate en Windows. La
-> primera versión sí la compilaste y probaste tú (MSVC, cargo 1.100.1: compiló y
-> enlazó, 63/64 tests; dos fallos reales, ya tratados en `CAMBIOS.md` puntos 20 y 21);
-> **esta versión corregida no se ha vuelto a compilar en Windows**. Lo verificado por
-> mí: 108 tests de la lógica pura en Linux, `clippy -D warnings` y la
-> **comprobación de tipos** del código Win32 contra los bindings reales de
-> `windows` 0.101 (ver «Cómo se comprobó»). El comportamiento real del sistema
-> sigue sin probarse; ver «Lo que no he podido verificar». Los cambios por punto
-> están en `CAMBIOS.md`.
+> **Estado honesto:** la rev1 (commit 891c503) la compilaste y probaste tú en
+> Windows real: 108/108 tests del residente, restauración del portapapeles
+> correcta, corrección con modelo real en caliente en ~314–339 ms. **Los cambios
+> de F7 (este documento, `CAMBIOS.md` sección F7) no se han compilado ni
+> ejecutado en Windows por mí**: solo 110 tests de lógica pura en Linux,
+> `clippy -D warnings` y comprobación de tipos Win32. Los tres scripts de
+> PowerShell **no se han podido ejecutar** (no hay PowerShell en mi entorno).
 
 ## Contenido y estructura
 
@@ -38,7 +36,7 @@ bandeja, menú, bucle de mensajes).
 
 1. Descomprime sobre la raíz del repo (el `Cargo.toml` raíz solo añade `crates/stemal` a `members`; `Cargo.lock` incluido).
 2. En Windows: `cargo build --release -p stemal` → `target\release\stemal.exe`.
-3. Pruebas en Linux/Windows de la parte pura: `cargo test -p stemal` (108 tests).
+3. Pruebas en Linux/Windows de la parte pura: `cargo test -p stemal` (110 tests).
 
 ## Cómo se comprobó (y qué NO significa)
 
@@ -81,7 +79,7 @@ Revisión manual de puntos que los tipos no cubren (y que suelen fallar):
 * **Escrituras temporales:** primero los tres formatos `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory=0` y `CanUploadToCloudClipboard=0`, y **después** `CF_UNICODETEXT`. Los identificadores se validan (`RegisterClipboardFormatW` = 0 es error y nunca se cachea) y todos los bloques `HGLOBAL` se reservan **antes** de abrir/vaciar el portapapeles. Si algo falla tras vaciar, se vuelve a vaciar y se deja vacío (`Dirty`): nunca queda el texto sin sus exclusiones; el flujo intenta entonces restaurar el contenido previo. La **restauración no es transitoria** (sin formatos de exclusión): es contenido del usuario y debe poder entrar en el historial. El propietario es la ventana oculta de la interfaz (con propietario nulo `SetClipboardData` falla tras `EmptyClipboard`); el hilo de trabajo la usa para `OpenClipboard`, que no exige afinidad de hilo, y esa ventana no se destruye hasta que el hilo de trabajo ha terminado. Un contenido de texto de más de 16 Mi unidades UTF-16 es `TooLarge` y aborta antes del Ctrl+C.
 * `OpenClipboard` con 10 intentos × 15 ms (máx. ~150 ms); después `ClipboardBusy`.
 * Lectura UTF-16 estricta: un surrogate suelto no se convierte en U+FFFD (se escribiría alterado).
-* **Restauración solo de texto** (como acordamos). Si el contenido previo no era texto (imagen, archivos…), se **aborta antes de enviar ninguna tecla** (`ClipboardUnpreservable`): ya no se corrompe el portapapeles. La alternativa (snapshot por lista blanca de formatos) queda como decisión abierta para F6. Los textos con formato enriquecido pierden el formato al restaurarse.
+* **Restauración solo de texto** (como acordamos). Si el contenido previo no es texto puro (imagen, archivos…) se **aborta antes de enviar ninguna tecla** (`ClipboardUnpreservable`, también al pegar). **Corrección F7:** la rev1 documentaba esto pero el código solo abortaba con textos enormes y vaciaba el portapapeles con una imagen (lo que viste en las pruebas). Limitación que sigue: un portapapeles *mixto* (imagen + texto, p. ej. una imagen copiada desde un navegador) se lee como texto y se restaura solo el texto; no se ha añadido detección de formatos de imagen porque abortaría con cualquier copia de Excel/Office. La alternativa (snapshot por lista blanca de formatos) queda como decisión abierta para F6. Los textos con formato enriquecido pierden el formato al restaurarse.
 
 **Sidecar** (`win/sidecar.rs`, `sidecar_cfg.rs`, `http.rs`)
 * El hijo se lanza al pulsar el atajo, **antes** del Ctrl+C; la espera a `/health` ocurre en la primera petición. Así la carga del modelo se solapa con la captura.
@@ -94,7 +92,7 @@ Revisión manual de puntos que los tipos no cubren (y que suelen fallar):
 * Job object con `KILL_ON_JOB_CLOSE`. Orden: `CREATE_SUSPENDED` → asignar al Job → `ResumeThread`, de modo que el hijo no puede sobrevivir a Stemal ni un instante. Un Job por lanzamiento.
 * Política de errores: **un** relanzamiento por petición si no hay conexión o el hijo está muerto; 503 con el hijo vivo = ocupado (no se relanza); `Timeout` o error de E/S a mitad de petición **matan al hijo** (puede seguir generando) y se espera a su muerte antes de lanzar otro; `Drop` = `TerminateProcess` + espera de hasta 5 s. Un fallo de `/health` fatal (401/404/cuerpo inesperado) es `Unavailable` inmediato. Plazos de sondeo = mín(2 s, tiempo restante). En Windows conectar a un puerto cerrado de localhost no falla al instante (~2 s): se usa `timeout_connect` de 500 ms y los timeouts de conexión/resolución se clasifican como «sin conexión», no como `Timeout` (el fallo real de `connection_refused_is_unavailable`).
 * Cierre tras 10 min de inactividad con un único temporizador (`SetTimer`) que solo existe mientras hay sidecar; sin despertares periódicos.
-* Búsqueda de `llama-server.exe`: `STEMAL_LLAMA_SERVER` → `<carpeta del exe>\llama\` → `%LOCALAPPDATA%\Stemal-spike\*\` (tu spike con `b13710`).
+* Búsqueda de `llama-server.exe`: `STEMAL_LLAMA_SERVER` → `<carpeta del exe>\llama\` → `<carpeta del exe>\llama-server.exe`. Ya no se busca en `Stemal-spike`.
 * Sin async ni tokio: bucle de mensajes Win32 + **un** hilo de trabajo permanente (dueño único del sidecar y del escritorio; recibe órdenes por un canal `mpsc`). **No es «sin cerrojos»:** hay un `Mutex` para la cola de avisos (hilo de trabajo → interfaz), otro dentro de `SidecarClient` (solo porque `Inferencer` exige `Sync`) y el del fichero de diagnóstico; ninguno se mantiene durante un diálogo ni se comparte entre interfaz y trabajo más allá de la cola de avisos.
 
 **Dependencias** (además de `stemal-core`, que ya trae `regex`)
@@ -110,7 +108,7 @@ Revisión manual de puntos que los tipos no cubren (y que suelen fallar):
 * Atajo: diálogo propio con `msctls_hotkey32`; no admite tecla sola ni solo Shift, y `parse_hotkey` exige Ctrl, Alt o Win. Cambio con retroceso: si no se puede registrar el nuevo, se vuelve a registrar el anterior. El control **no puede mostrar la tecla Windows**: si el atajo actual la usa, el diálogo arranca **vacío** con un aviso y Aceptar exige elegir uno conscientemente (ya no cambia el atajo en silencio). Estado del diálogo por instancia (sin global), `IsDialogMessageW` para Tab/Esc/Intro [No verificado en Windows], y un `WM_QUIT` recibido dentro del diálogo se reenvía al bucle principal.
 * **Modales y salida:** mientras hay un menú o diálogo abierto (o se está saliendo) se ignoran el atajo y la bandeja. Salir quita primero icono y atajo, cancela el trabajo en curso, ordena `Shutdown` al hilo de trabajo y **espera** a que termine (hasta 5 s) antes de destruir la ventana (propietaria del portapapeles); nada se pega una vez pedida la salida.
 * Instancia única: mutex `Local\Stemal.Rust.SingleInstance` (el Python usa `Local\Stemal.SingleInstance`).
-* Arranque con Windows: valor **`StemalRust`** en `HKCU\...\Run`. El registro **solo se toca al alternar la casilla del menú** (no en cada arranque ni con `STEMAL_CONFIG_PATH`); el menú muestra el estado real del registro; si la operación falla, la configuración no cambia y se avisa; se rechaza una ruta de ejecutable vacía o no Unicode.
+* Arranque con Windows: valor **`StemalRust`** en `HKCU\...\Run` (el instalador lo crea; el Python usa `Stemal`). Al activarlo desde el menú también se elimina una marca `StartupApproved` de «desactivado» si existía. El registro **solo se toca al alternar la casilla del menú** (no en cada arranque ni con `STEMAL_CONFIG_PATH`); el menú muestra el estado real del registro; si la operación falla, la configuración no cambia y se avisa; se rechaza una ruta de ejecutable vacía o no Unicode.
 * Configuración: **misma ruta y formato** que el Python (bytes idénticos, probado contra la salida de `json.dumps`). **Coexistencia con el Python solo es real con otro atajo y otra configuración** (`STEMAL_CONFIG_PATH`): comparten `settings.json` y los dos intentarían registrar el mismo atajo. Un `settings.json` ilegible se copia a `settings.json.corrupt` antes de sobrescribirlo y se avisa.
 * Avisos: globo de la bandeja (`NIF_INFO`). Estado de la corrección: sin cambios → aviso informativo; errores → globo de error con el mensaje en español.
 * Una corrección a la vez (`busy`); un segundo atajo durante una corrección avisa y se ignora.
@@ -118,6 +116,29 @@ Revisión manual de puntos que los tipos no cubren (y que suelen fallar):
 * Icono estándar del sistema (`IDI_APPLICATION`): sin recursos. Sin manifiesto: los controles tienen aspecto clásico y no hay `longPathAware`/`supportedOS`. DPI: `PerMonitorV2` por código.
 
 **Diagnóstico** (`diagnostics.log`): solo metadatos (etapa, códigos de error, recuentos de caracteres, clase de ventana y ejecutable de destino, secuencias del portapapeles). **Nunca** texto seleccionado ni corregido. Marcas de tiempo en UTC (`+00:00`). Rotación manual a `.log.old` con 512 KiB.
+
+## F7: instalación y sustitución del Python
+
+Carpeta fija `%LOCALAPPDATA%\Programs\Stemal` (ya contiene `models\`):
+
+```
+Stemal\stemal.exe
+Stemal\llama\llama-server.exe (+ DLL)   build Vulkan b13710, SHA256 0fc304dd…fd0e4
+Stemal\llama\.build-sha256              marca de lo instalado
+Stemal\models\*.gguf                    no lo toca ningún script
+Stemal\install-state.json                estado original del arranque del Python
+```
+
+| Script | Qué hace |
+|---|---|
+| `scripts/install-stemal-rust.ps1` | Compila en release, instala llama-server **verificando el SHA256 al descargar** (no en cada arranque; si la marca coincide no vuelve a descargar), copia `stemal.exe`, desactiva el arranque del Python **sin borrar su clave Run**, registra `Run\StemalRust`, arranca Stemal. Idempotente. Opciones: `-SkipBuild`, `-NoAutostart`, `-KeepPythonStartup`, `-NoStart`, `-InstallDir`. |
+| `scripts/rollback-stemal-python.ps1` | Detiene el `stemal.exe` de la carpeta, quita `StemalRust`, restaura el arranque del Python a su estado original; `-StartPython` lo inicia; `-RemoveFiles` borra solo `stemal.exe`, `llama\` e `install-state.json`. |
+| `scripts/measure-ram.ps1` | Mide Working Set y memoria privada en reposo, tras una corrección y tras `-IdleMinutes` (11) de inactividad, y cuándo desaparece `llama-server`. `-Target Python` mide el Python; con los dos JSON imprime la comparación. |
+
+* **Cómo se desactiva el Python sin borrarlo:** `HKCU\...\Explorer\StartupApproved\Run\Stemal` = `03 00 00 00` + FILETIME, que es lo que escribe el Administrador de tareas al desactivar un elemento. [No verificado en tu PC] el formato exacto (documentado solo por ingeniería inversa); el script guarda el valor original en base64 para restaurarlo.
+* **Mismos ajustes y atajo:** `settings.json` compartido, Ctrl+Alt+A por defecto.
+* **Exclusión mutua con el Python:** la versión Rust toma `Local\Stemal.Rust.SingleInstance` **y** `Local\Stemal.SingleInstance` (el del Python, `stemal/instance.py`). Si el Python ya corre, la Rust muestra un aviso y sale con código 2; si la Rust corre, el Python ve su mutex ocupado y se comporta como con una segunda copia suya. Con `STEMAL_CONFIG_PATH` definido (pruebas con otro atajo) no se toma el mutex del Python y pueden convivir. [No verificado] el comportamiento del lado Python, solo su nombre de mutex en el código.
+* **Medición final:** no realizada (requiere tu PC). Referencia ya medida: Rust en reposo 1,4 MB privados / ~11,6 MiB working set; Python ~150 MB (dato tuyo).
 
 ## Variables de entorno (solo pruebas)
 
@@ -151,7 +172,7 @@ set STEMAL_CONFIG_PATH=%TEMP%\stemal-test.json
 set STEMAL_DEBUG_FAKE_INFERENCE=1
 target\release\stemal.exe
 ```
-Escribe «Holaa mundo» en el Bloc de notas, selecciónalo, Ctrl+Alt+A. Debe quedar «Hola mundo» y tu portapapeles anterior intacto. Después abre «Diagnóstico» desde el icono y mira: `TARGET`, `CAPTURED chars=…`, `CLIPBOARD_WRITE_SEQ open=… closed=…`, `PASTED`. Tres cosas a mirar: (a) `open` y `closed` (debería seguir siendo +3), (b) que **ya no** aparezca `CLIPBOARD_RESTORE_SKIPPED reason=sequence_changed` tras tu propia escritura, (c) que la prueba `cargo test -p stemal` pase 108/108, incluida `connection_refused_is_unavailable`.
+Escribe «Holaa mundo» en el Bloc de notas, selecciónalo, Ctrl+Alt+A. Debe quedar «Hola mundo» y tu portapapeles anterior intacto. Después abre «Diagnóstico» desde el icono y mira: `TARGET`, `CAPTURED chars=…`, `CLIPBOARD_WRITE_SEQ open=… closed=…`, `PASTED`. Tres cosas a mirar: (a) `open` y `closed` (debería seguir siendo +3), (b) que **ya no** aparezca `CLIPBOARD_RESTORE_SKIPPED reason=sequence_changed` tras tu propia escritura, (c) que la prueba `cargo test -p stemal` pase 110/110, incluida `connection_refused_is_unavailable`.
 
 **Paso 1 — con modelo:** quita `STEMAL_DEBUG_FAKE_INFERENCE`, elige el GGUF en el menú y repite en el Bloc de notas. Mide la primera corrección en frío (carga del modelo solapada con la captura) y la segunda en caliente.
 
@@ -170,5 +191,7 @@ Escribe «Holaa mundo» en el Bloc de notas, selecciónalo, Ctrl+Alt+A. Debe que
 Regla para depurar un fallo: lo primero es `diagnostics.log` (códigos `COPY_NO_RESULT`, `SELECTION_CHANGED`, `PASTE_PARTIAL`, `TARGET_BLOCKED_UIPI`…). Si el pegado llega tarde o restaura demasiado pronto en una aplicación lenta, sube `STEMAL_PASTE_SETTLE_MS`.
 
 ## Limitaciones conocidas
+
+* **«Haber si» → «Habrá si»** (`typo_19`): el validador de `stemal-core` rechaza 1 palabra → 2 y deja pasar este caso; el guard no se ha tocado (pendiente de decidir contigo).
 
 Restauración solo de texto; UIPI por elevación (no por nivel de integridad); el diálogo no captura la tecla Windows; icono genérico; marcas de tiempo en UTC; el texto seleccionado pasa por el historial de Win+V cuando la aplicación de destino lo copia con su propio Ctrl+C (no controlamos eso, solo nuestras escrituras temporales); `settings.json` compartido con la versión Python salvo `STEMAL_CONFIG_PATH`.

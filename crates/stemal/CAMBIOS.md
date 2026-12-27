@@ -1,3 +1,28 @@
+# F7: empaquetado y sustitución del Python (sobre 891c503)
+
+Estado: **110 tests** de `stemal` (147 en el workspace) en verde en Linux, `clippy -D warnings` y comprobación de tipos Win32 sin avisos. **Nada de F7 se ha compilado ni ejecutado en Windows por mí; los tres scripts PowerShell no se han podido ejecutar** (sin `pwsh` aquí; solo revisión manual y equilibrio de llaves). [Inferencia] = razonado; [No verificado] = no comprobado.
+
+## Observaciones de las pruebas
+
+| # | Estado | Detalle |
+|---|---|---|
+| Imagen en el portapapeles | **Corregido** | Fallo mío de la rev1: README y CAMBIOS decían «aborta antes de enviar teclas», pero el código solo abortaba con `TooLarge`; con `Other` el flujo seguía y vaciaba el portapapeles. Ahora `Other` y `TooLarge` abortan con `ClipboardUnpreservable` al capturar y al pegar, sin tocar nada y con un mensaje que lo explica. **Limitación:** un portapapeles mixto imagen+texto se lee como texto y se restaura solo el texto (detectar formatos de imagen abortaría con cualquier copia de Excel/Office). Tests: `non_text_previous_clipboard_aborts_before_any_key_and_is_left_untouched`, `non_text_clipboard_at_paste_time_aborts_without_writing` (sustituye a `non_text_previous_clipboard_is_cleared_and_logged`). |
+| «Haber si» → «Habrá si» | **No tocado, documentado** | Es `typo_19`; el validador no acepta 1 palabra → 2 y el guard queda como está hasta discutirlo. En el README, limitaciones. |
+
+## Requisitos F7
+
+| Requisito | Estado | Detalle |
+|---|---|---|
+| Carpeta fija `%LOCALAPPDATA%\Programs\Stemal` con `stemal.exe` y llama-server b13710 con SHA256 verificado al instalar | Hecho (script) | `install-stemal-rust.ps1`. SHA256 `0fc304dd213c509effb10065311497023d1e708f69e0a7aee3a666812d4fd0e4` del activo `llama-b13710-bin-win-vulkan-x64.zip`: lo obtuve de la API de GitHub y coincide con el que ya tenías en `spike-inferencia.ps1`. El script rechaza una descarga que no coincida. Verificación solo al instalar; la marca `llama\.build-sha256` evita repetirla. |
+| El residente encuentra llama-server junto a su exe | Hecho + test | `llama\llama-server.exe` y luego `llama-server.exe` en la raíz; el override `STEMAL_LLAMA_SERVER` manda; **se elimina la dependencia de `Stemal-spike`**. Test `exe_search_order_is_env_then_llama_folder_then_root`. |
+| Arranque por clave Run al exe Rust y forma limpia de desactivar el del Python | Hecho (script) / [No verificado] | `Run\StemalRust` al exe instalado; el Python se desactiva con `StartupApproved\Run\Stemal` (como el Administrador de tareas), sin borrar su clave Run; el valor original se guarda en `install-state.json` y el rollback lo restaura. El formato de `StartupApproved` es de ingeniería inversa [No verificado en tu PC]. Al activar el arranque desde el menú se quita una marca «desactivado» previa de `StemalRust`. |
+| Mismo `settings.json` y atajo; que no convivan sin avisar | Hecho + test parcial / [No verificado] | Ajustes compartidos sin cambios. La versión Rust toma también el mutex del Python (`Local\Stemal.SingleInstance`, de `stemal/instance.py`): si el Python corre, aviso y salida (código 2); si la Rust corre, el Python no puede arrancar. Con `STEMAL_CONFIG_PATH` se puede convivir. Test de nombres de mutex y política; el comportamiento real con el Python no está probado. |
+| Script de instalación idempotente y de vuelta atrás | Hecho / [No verificado] | `install-stemal-rust.ps1` (detiene solo el `stemal.exe` de la carpeta, copia por `.new`+renombrado, conserva la instalación previa de llama como `llama.previous-<fecha>`, no toca `models\` ni `settings.json`) y `rollback-stemal-python.ps1` (`-StartPython`, `-RemoveFiles` solo `stemal.exe`, `llama\` e `install-state.json`). Escritos para PowerShell 5.1; **no ejecutados**. |
+| Medición final de RAM (reposo y tras 10 min) vs ~150 MB del Python | Script hecho, **medición no hecha** | `measure-ram.ps1` (Working Set y privada; muestreo cada 30 s; detecta cuándo desaparece `llama-server`; `-Target Python` para el Python; imprime la comparación con ambos JSON). La medición requiere tu PC. |
+
+
+---
+
 # Cambios por punto (revisión 1–18 + mediciones 19–21)
 
 Estado: **108 tests** de `stemal` en verde en Linux (antes 64; 60 nuevos, 16 de los antiguos sustituidos por versiones más estrictas, 48 se mantienen), `clippy -D warnings` limpio y comprobación de tipos Win32 (`tools/wincheck.sh`) sin errores. **Nada de esto se ha compilado ni ejecutado en Windows por mí.** Los módulos `win/*` solo están cubiertos por la comprobación de tipos, no por tests. Etiquetas: [Inferencia] = razonado, no medido; [No verificado] = no he podido comprobarlo.

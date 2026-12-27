@@ -308,7 +308,7 @@ impl fmt::Display for FlowError {
                 "Otra aplicación ha usado el portapapeles durante la corrección; no se ha pegado nada."
             }
             FlowError::ClipboardUnpreservable => {
-                "El portapapeles contiene un texto demasiado grande para conservarlo; no se ha tocado nada."
+                "El portapapeles contiene algo que Stemal no puede conservar (una imagen, archivos un texto demasiado grande). No se ha tocado nada: copia o vacía el portapapeles y vuelve a intentarlo."
             }
             FlowError::Clipboard(_) => "No se ha podido acceder al portapapeles de Windows.",
             FlowError::CopyNotInjected => "Windows no ha podido enviar el atajo de copia.",
@@ -598,14 +598,9 @@ fn restore_clipboard<D: Desktop>(d: &D, previous: &ClipContent, expect: &Expect)
     let result = match previous {
         ClipContent::Text(text) => d.clipboard_write_text(text, expect, false),
         ClipContent::Empty => d.clipboard_clear(expect),
-        ClipContent::Other => {
-            d.log(
-                "CLIPBOARD_NON_TEXT_NOT_RESTORED",
-                "previous contents were not text",
-            );
-            d.clipboard_clear(expect)
-        }
-        ClipContent::TooLarge => return, // no se llega aquí: se aborta antes de empezar
+        // No se llega aquí: se aborta antes de empezar (nunca se destruye un
+        // contenido que no se puede restaurar).
+        ClipContent::Other | ClipContent::TooLarge => return,
     };
     match result {
         Ok(_) => {}
@@ -678,7 +673,7 @@ fn copy_selection<D: Desktop>(
         content: previous,
         seq: seq0,
     } = d.clipboard_snapshot().map_err(clip_err)?;
-    if previous == ClipContent::TooLarge {
+    if matches!(previous, ClipContent::TooLarge | ClipContent::Other) {
         return Err(FlowError::ClipboardUnpreservable);
     }
 
@@ -789,7 +784,7 @@ fn paste<D: Desktop>(
         content: previous,
         seq,
     } = d.clipboard_snapshot().map_err(clip_err)?;
-    if previous == ClipContent::TooLarge {
+    if matches!(previous, ClipContent::TooLarge | ClipContent::Other) {
         return Err(FlowError::ClipboardUnpreservable);
     }
     // La escritura comprueba, con el portapapeles abierto y antes de vaciarlo,

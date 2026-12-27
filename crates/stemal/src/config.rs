@@ -10,6 +10,19 @@ use serde_json::{json, Map, Value};
 
 pub const DEFAULT_HOTKEY: &str = "ctrl+alt+a";
 
+/// Mutex de instancia única de esta versión y de la Python (`stemal/instance.py`).
+/// La versión Rust toma **ambos**: así el Python no puede arrancar a la vez
+/// (ve su propio mutex ocupado y avisa, como con una segunda copia suya) y,
+/// si el Python ya corre, la Rust avisa y sale en lugar de pelearse por el atajo.
+pub const RUST_MUTEX_NAME: &str = "Local\\Stemal.Rust.SingleInstance";
+pub const PYTHON_MUTEX_NAME: &str = "Local\\Stemal.SingleInstance";
+
+/// Con `STEMAL_CONFIG_PATH` (otra configuración, otro atajo) las dos versiones
+/// pueden convivir para comparar; sin él comparten ajustes y atajo y no.
+pub fn exclusive_with_python(config_path_override: bool) -> bool {
+    !config_path_override
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
     pub hotkey: String,
@@ -339,6 +352,15 @@ mod tests {
                 .settings
                 .start_with_windows
         );
+    }
+
+    #[test]
+    fn mutex_names_match_the_python_ones_and_are_distinct() {
+        // `stemal/instance.py`: _MUTEX_NAME = "Local\\Stemal.SingleInstance"
+        assert_eq!(PYTHON_MUTEX_NAME, "Local\\Stemal.SingleInstance");
+        assert_ne!(PYTHON_MUTEX_NAME, RUST_MUTEX_NAME);
+        assert!(exclusive_with_python(false));
+        assert!(!exclusive_with_python(true));
     }
 
     #[test]

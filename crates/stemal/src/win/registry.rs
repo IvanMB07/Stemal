@@ -48,7 +48,33 @@ pub fn set_startup(command: &str) -> Result<(), String> {
     unsafe {
         let _ = RegCloseKey(hkey);
     }
-    status.ok().map_err(|e| format!("RegSetValueExW: {e}"))
+    status.ok().map_err(|e| format!("RegSetValueExW: {e}"))?;
+    clear_startup_approved();
+    Ok(())
+}
+
+const APPROVED_KEY: &str =
+    "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
+
+/// Si el usuario (o el Administrador de tareas) desactivó antes este arranque,
+/// Windows lo ignora aunque la clave `Run` exista: se elimina esa marca al
+/// activarlo desde el menú. Un fallo aquí no es crítico.
+fn clear_startup_approved() {
+    let key = wide(APPROVED_KEY);
+    let mut hkey = HKEY::default();
+    // SAFETY: cadenas con NUL final; `hkey` salida válida.
+    let opened = unsafe {
+        RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), None, KEY_SET_VALUE, &mut hkey)
+    };
+    if opened.is_err() {
+        return;
+    }
+    let name = wide(RUN_VALUE);
+    // SAFETY: `hkey` abierto con KEY_SET_VALUE y propio.
+    unsafe {
+        let _ = RegDeleteValueW(hkey, PCWSTR(name.as_ptr()));
+        let _ = RegCloseKey(hkey);
+    }
 }
 
 pub fn clear_startup() -> Result<(), String> {
