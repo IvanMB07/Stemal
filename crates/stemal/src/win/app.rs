@@ -21,7 +21,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS,
 };
 use windows::Win32::UI::Shell::{
-    ShellExecuteW, Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_USER,
+    ShellExecuteW, Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_LARGE_ICON, NIIF_USER,
     NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -215,7 +215,7 @@ fn balloon(hwnd: HWND, kind: NoticeKind, message: &str) {
     // aviso ya lo dice el texto.
     let _ = kind;
     data.hIcon = icon_at_size(64);
-    data.dwInfoFlags = NIIF_USER;
+    data.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON;
     copy_to_fixed("Stemal", &mut data.szInfoTitle);
     copy_to_fixed(message, &mut data.szInfo); // máx. 255 unidades UTF-16; se trunca
                                               // SAFETY: `data` es válido durante la llamada.
