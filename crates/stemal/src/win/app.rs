@@ -146,8 +146,17 @@ fn tray_data(hwnd: HWND) -> NOTIFYICONDATAW {
 /// sistema. Si algo falla, el genérico de Windows: la bandeja nunca se queda
 /// sin icono por esto.
 fn tray_icon() -> HICON {
+    icon_at_size(0)
+}
+
+/// Icono propio al tamaño pedido (0 = tamaño de bandeja del sistema).
+fn icon_at_size(requested: u32) -> HICON {
     // SAFETY: métrica del sistema, sin punteros.
-    let size = unsafe { GetSystemMetrics(SM_CXSMICON) }.clamp(16, 256) as u32;
+    let size = if requested > 0 {
+        requested
+    } else {
+        unsafe { GetSystemMetrics(SM_CXSMICON) }.clamp(16, 256) as u32
+    };
     if let Some(entry) = ico_entry(size) {
         // SAFETY: `entry` son los bytes PNG de una entrada del `.ico`
         // embebido, válidos durante la llamada; Windows copia el icono.
@@ -205,7 +214,7 @@ fn balloon(hwnd: HWND, kind: NoticeKind, message: &str) {
     // Icono propio en el globo en vez del aspa/info genéricos; el tipo de
     // aviso ya lo dice el texto.
     let _ = kind;
-    data.hIcon = tray_icon();
+    data.hIcon = icon_at_size(64);
     data.dwInfoFlags = NIIF_USER;
     copy_to_fixed("Stemal", &mut data.szInfoTitle);
     copy_to_fixed(message, &mut data.szInfo); // máx. 255 unidades UTF-16; se trunca
