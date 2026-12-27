@@ -1,74 +1,41 @@
 # Stemal
 
-Stemal es una aplicación mínima para Windows que corrige ortografía en español mediante un modelo GGUF ejecutado localmente. Permanece en la bandeja del sistema y se activa con un atajo global.
+A minimal, privacy-focused local AI spelling correction tool for Windows, based on Stet.
 
-> **Estado:** versión de trabajo `stable/v1.0.0`. La instalación desde Python en el entorno virtual Stable ha sido probada por el usuario. El ejecutable empaquetado con PyInstaller todavía no se considera validado para distribución.
+Select text anywhere, press **Ctrl+Alt+A**, and Stemal fixes only the spelling
+(Spanish, es-ES) with a local GGUF model. Nothing leaves your machine: no
+accounts, no telemetry, no cloud.
 
-## Funcionalidad
+## How it works
 
-- Atajo global configurable; valor inicial `Ctrl+Alt+A`.
-- Registro del atajo mediante la API de Windows. Si la combinación está ocupada, se informa del conflicto y se conserva el atajo anterior.
-- Panel de ajustes emergente desde la bandeja: atajo, modelo GGUF, inicio con Windows, diagnóstico y salir.
-- Selección del modelo GGUF por ruta; carga diferida en la primera corrección.
-- Inferencia local con `llama-cpp-python`; no se envía el texto a servicios externos.
-- Corrección ortográfica estricta en español, con validación de cambios y protección de URLs, correos, rutas y código.
-- Mutex de instancia única para evitar dos instancias funcionales simultáneas.
-- Sin historial de textos ni almacenamiento del texto original o corregido.
+- A tiny native Win32 resident (Rust) lives in the system tray using about
+  13 MB of RAM. It captures the selection through the clipboard, restores
+  your previous clipboard afterwards, and pastes the correction in place.
+- Inference runs in a separate `llama-server` sidecar (llama.cpp, Vulkan)
+  that starts on the first correction and shuts down after 10 minutes idle,
+  so the model costs no memory while you are not using it.
+- Corrections are conservative by design: a validator rejects any change
+  that is not a safe spelling fix, and URLs, emails, paths and code fragments
+  are protected. Formatting, line breaks and lists are preserved.
 
-## Instalación y ejecución desde el código
-
-Requiere Windows y Python 3.11.
-
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements-dev.txt
-python run_stemal.py
-```
-
-Después, configura en el panel de la bandeja la ruta a un modelo GGUF compatible. La primera carga puede tardar.
-
-Para una instalación de uso separada del repositorio de desarrollo, utiliza una copia de trabajo Stable con su propio entorno virtual. No ejecutes simultáneamente la instalación Stable y la de desarrollo: el mutex de instancia única evita una segunda instancia funcional.
-
-## Atajo de ratón
-
-Stemal no remapea botones del ratón por sí mismo. Si se desea activar la corrección con un botón lateral, puede utilizarse una herramienta externa de remapeo y asignarle el atajo configurado en Stemal. No se debe asignar `Ctrl+A`: selecciona todo el contenido del control enfocado.
-
-## Captura e inserción: limitaciones conocidas
-
-La ruta primaria utiliza UI Automation para leer una selección y entrada Unicode directa para sustituirla. La implementación también contiene rutas alternativas de portapapeles cuando UI Automation no puede leer la selección o cuando no se puede completar la sustitución directa. Estas rutas tienen limitaciones: la restauración del portapapeles conserva texto plano, no necesariamente todos sus formatos, y dependen de la aplicación de destino.
-
-**Importante:** el fallback de captura mediante portapapeles está en conflicto con el requisito aprobado de no utilizarlo para capturar texto. El permiso posterior para un fallback de inserción no autoriza automáticamente el fallback de captura. Este punto está registrado para decisión en [Estado actual del proyecto](docs/estado-actual.md#d-01--captura-mediante-portapapeles).
-
-La compatibilidad de UI Automation varía según la aplicación. No se declara compatibilidad universal.
-
-## Privacidad y diagnósticos
-
-El código no registra el texto seleccionado ni el corregido. No obstante, la implementación actual escribe metadatos de ejecución y errores en `%LOCALAPPDATA%\\Stemal\\diagnostics.log`. Esto entra en conflicto con el requisito original de no mantener logs persistentes y está pendiente de decisión. Detalles en [Estado actual del proyecto](docs/estado-actual.md#d-02--persistencia-de-diagnósticos).
-
-El ajuste de inicio con Windows utiliza la clave Run del usuario actual. Si se configura además un acceso directo en la carpeta Inicio, deben revisarse ambos mecanismos para evitar un doble arranque.
-
-## Pruebas y evaluación
-
-Ejecutar las pruebas:
+## Install
 
 ```powershell
-python -m pytest --cov=stemal --cov-report=term-missing
+.\scripts\install-stemal-rust.ps1
 ```
 
-Evaluar el modelo con el conjunto fijo:
+This builds the resident in release mode, downloads the pinned llama.cpp
+Vulkan build (SHA256 verified) into `%LOCALAPPDATA%\Programs\Stemal\llama`,
+copies `stemal.exe` next to it and registers start with Windows. Pick your
+GGUF model from the tray menu on first run.
 
-```powershell
-python scripts/evaluate_corrections.py --model "C:\ruta\al\modelo.gguf"
-```
+## Layout
 
-La evaluación compara los resultados exactos con casos de corrección, texto limpio, puntuación, formato, contenido protegido y ambigüedad. La tasa exacta es una métrica del conjunto y del entorno de ejecución; no representa por sí sola la calidad lingüística general. No se deben versionar resultados que contengan texto privado.
+- `crates/stemal` — Win32 resident: hotkey, clipboard flow, tray, sidecar client.
+- `crates/stemal-core` — pure correction pipeline (masking, chunking, validation).
+- `evaluation/` — Spanish spelling evaluation cases used by the test suite.
+- `scripts/` — installer and RAM measurement.
 
-## Documentación
+## License
 
-- [Estado actual, decisiones, validaciones y pendientes](docs/estado-actual.md)
-- [Requisitos funcionales v1.0](docs/requirements/v1.0.md)
-
-## Licencia y proyecto de origen
-
-Stemal deriva de Stet 1.5.0. Deben conservarse los avisos de copyright y cumplirse las obligaciones de la licencia GPL-3.0 del proyecto de origen. Consulta los archivos de licencia incluidos en el repositorio.
+GPL-3.0-only. Based on Stet; see `NOTICE.md`.
