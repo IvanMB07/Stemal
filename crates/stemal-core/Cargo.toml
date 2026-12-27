@@ -1,0 +1,9 @@
+[package]
+name = "stemal-core"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Núcleo de corrección ortográfica de Stemal, sin dependencias de Windows"
+
+[dependencies]
+regex = "1"
