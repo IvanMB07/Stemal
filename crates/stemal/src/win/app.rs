@@ -26,11 +26,13 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
-    DispatchMessageW, GetCursorPos, GetForegroundWindow, GetMessageW, KillTimer, LoadIconW,
+    CreateIconFromResourceEx, DispatchMessageW, GetCursorPos, GetForegroundWindow, GetMessageW,
+    GetSystemMetrics, KillTimer, LoadIconW,
     MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
     SetForegroundWindow, SetTimer, SetWindowLongPtrW, TrackPopupMenu, TranslateMessage,
     CREATESTRUCTW, GWLP_USERDATA, IDI_APPLICATION, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK,
-    MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, SW_SHOWNORMAL, TPM_BOTTOMALIGN,
+    HICON, LR_DEFAULTCOLOR, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG,
+    SM_CXSMICON, SW_SHOWNORMAL, TPM_BOTTOMALIGN,
     TPM_RETURNCMD, TPM_RIGHTBUTTON, WINDOW_EX_STYLE, WM_CLOSE, WM_DESTROY, WM_HOTKEY, WM_LBUTTONUP,
     WM_NCCREATE, WM_NULL, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_OVERLAPPED,
 };
@@ -42,6 +44,7 @@ use super::worker::{
 use super::{dialog, registry};
 use crate::config::{self, Settings};
 use crate::diagnostics::{diagnostic_path, log_event};
+use crate::icon::ico_entry;
 use crate::hotkey::{display_hotkey, parse_hotkey, Hotkey, MOD_NOREPEAT};
 use crate::sidecar_cfg::IDLE_LIMIT_MS;
 
@@ -139,11 +142,38 @@ fn tray_data(hwnd: HWND) -> NOTIFYICONDATAW {
     data
 }
 
+/// Icono propio embebido (ver `crate::icon`), al tamaño de bandeja del
+/// sistema. Si algo falla, el genérico de Windows: la bandeja nunca se queda
+/// sin icono por esto.
+fn tray_icon() -> HICON {
+    // SAFETY: métrica del sistema, sin punteros.
+    let size = unsafe { GetSystemMetrics(SM_CXSMICON) }.clamp(16, 256) as u32;
+    if let Some(entry) = ico_entry(size) {
+        // SAFETY: `entry` son los bytes PNG de una entrada del `.ico`
+        // embebido, válidos durante la llamada; Windows copia el icono.
+        let icon = unsafe {
+            CreateIconFromResourceEx(
+                entry,
+                true,
+                0x0003_0000, // versión del formato de icono (3.0)
+                size as i32,
+                size as i32,
+                LR_DEFAULTCOLOR,
+            )
+        };
+        if let Ok(icon) = icon {
+            return icon;
+        }
+    }
+    log_event("TRAY_ICON_FALLBACK", None);
+    // SAFETY: icono estándar del sistema.
+    unsafe { LoadIconW(None, IDI_APPLICATION) }.unwrap_or_default()
+}
+
 fn tray_add(hwnd: HWND, hotkey_text: &str) {
     let mut data = tray_data(hwnd);
     data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
-    // SAFETY: icono estándar del sistema.
-    data.hIcon = unsafe { LoadIconW(None, IDI_APPLICATION) }.unwrap_or_default();
+    data.hIcon = tray_icon();
     copy_to_fixed(&format!("Stemal ({hotkey_text})"), &mut data.szTip);
     // SAFETY: `data` es válido durante la llamada.
     if !unsafe { Shell_NotifyIconW(NIM_ADD, &data) }.as_bool() {

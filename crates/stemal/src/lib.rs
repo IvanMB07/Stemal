@@ -10,6 +10,8 @@ pub mod diagnostics;
 pub mod flow;
 pub mod hotkey;
 pub mod http;
+pub mod icon;
+pub mod icon_data;
 pub mod sidecar_cfg;
 pub mod wstr;
 
