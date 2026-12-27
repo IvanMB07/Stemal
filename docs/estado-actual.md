@@ -1,6 +1,6 @@
 # Estado del proyecto Stemal
 
-> Documento descriptivo del estado observado en la rama `stable/v1.0.0`, revisado el 3 de diciembre de 2026. No sustituye a los requisitos aprobados ni convierte las pruebas de otras ramas en validación de esta rama.
+> Documento descriptivo del estado observado en `main`, revisado el 27 de diciembre de 2026. No sustituye a los requisitos aprobados ni convierte las pruebas de otras ramas en validación de esta rama.
 
 ## 1. Producto y alcance acordado
 
@@ -10,119 +10,82 @@ Decisiones de producto confirmadas:
 
 - Un único comportamiento: **Spelling Only** estricto. No reformular, cambiar el estilo ni reescribir por motivos gramaticales.
 - Un único atajo global configurable; valor inicial: `Ctrl+Alt+A`.
-- Modelo GGUF elegido por ruta desde los ajustes. El modelo previsto para las primeras pruebas es Gemma 4 E2B IT UD Q4_K_XL.
-- Inferencia local con `llama-cpp-python`; no se envía el texto a servicios externos.
-- Interfaz mínima desde la bandeja: atajo, ruta del modelo, inicio con Windows, diagnóstico y salir.
+- Modelo GGUF elegido por ruta desde el menú de bandeja. El modelo en uso es Gemma 4 E2B IT UD Q4_K_XL.
+- Inferencia local con `llama-server` (llama.cpp) como proceso sidecar; no se envía el texto a servicios externos.
+- Interfaz mínima desde la bandeja: atajo, ruta del modelo, inicio con Windows y salir.
 - Sin chat, perfiles, plantillas, historial, cuentas, sincronización ni telemetría.
 - No guardar el texto original ni el texto corregido.
-- Sin avisos de éxito o progreso; errores discretos.
+- Avisos discretos; sin mensajes de éxito.
 - Mantener párrafos, saltos de línea, espacios, listas y estructura.
 - No incluir modelos GGUF ni binarios de modelo en el repositorio.
 - Mantener los avisos y obligaciones de la licencia GPL-3.0 del proyecto de origen Stet.
 
-## 2. Funcionalidad observada en la rama Stable
+## 2. Funcionalidad observada en `main`
 
-La inspección del código de `stable/v1.0.0` confirma:
+La inspección del código de `main` confirma:
 
-- Aplicación Windows con icono y panel de ajustes emergente asociado a la bandeja.
-- Atajo global registrado mediante la API de Windows (`RegisterHotKey`), configurable desde el panel.
-- Validación del atajo y conservación del anterior si Windows no permite registrar el nuevo.
-- Selección de modelo GGUF mediante diálogo de archivos.
-- Carga diferida del modelo en la primera corrección.
-- Inferencia local con `llama-cpp-python`.
-- Captura de selección mediante UI Automation cuando el control expone un `TextPattern` legible.
-- Mecanismos alternativos de captura e inserción mediante portapapeles en determinados casos (detallados en el apartado 5 porque existe una discrepancia con los requisitos).
-- Comprobación de identidad de ventana/selección antes de ciertas operaciones de sustitución.
-- Inserción directa de Unicode como ruta primaria para selecciones capturadas por UI Automation.
-- Mutex de instancia única para evitar que un segundo lanzamiento registre otra bandeja o atajo.
-- Ajuste de inicio con Windows implementado mediante la clave `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run`.
-- Diagnósticos locales limitados por tamaño; el código registra metadatos de etapas y errores, no el texto seleccionado ni el corregido.
+- Residente Win32 nativo en Rust (`crates/stemal`), sin runtime de Python ni Qt.
+- Atajo global registrado mediante la API de Windows (`RegisterHotKey`), configurable desde el menú de bandeja.
+- Captura e inserción mediante portapapeles como vía única: copia la selección, corrige, pega el resultado y restaura el texto plano anterior. Es la vía que funciona en las aplicaciones de uso real (navegador, WhatsApp); la captura por UI Automation de la versión Python se retiró en la migración.
+- Si el portapapeles contiene una imagen o archivos, la corrección se aborta antes de enviar ninguna tecla y no se toca nada.
+- Tratamiento especial para terminales (Ctrl+Shift+C/V; Shift+Insert en PuTTY) y rechazo de destinos del propio proceso o elevados (UIPI).
+- Inferencia en un sidecar `llama-server` separado (build Vulkan fijada y verificada por SHA256 en la instalación), con GPU dedicada elegida por nombre, `enable_thinking=false`, puerto efímero en 127.0.0.1 y clave aleatoria por lanzamiento.
+- El sidecar arranca en la primera corrección y se apaga tras 10 minutos de inactividad; el residente permanece en bandeja.
+- Mutex de instancia única.
+- Inicio con Windows mediante la clave `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`StemalRust`).
+- Diagnósticos locales limitados por tamaño; se registran metadatos de etapas y errores, no el texto seleccionado ni el corregido.
+- Icono propio carbón/naranja en bandeja, notificaciones y recurso del ejecutable.
 
 ## 3. Corrección ortográfica y evaluación
 
-El pipeline incorpora:
+El pipeline (`crates/stemal-core`) incorpora:
 
 - Protección de URLs, correos electrónicos, rutas y fragmentos de código.
-- División del texto en fragmentos para procesar entradas extensas.
-- Validación de la salida del modelo antes de aplicarla.
-- Aceptación independiente de cambios de palabra para evitar descartar varias correcciones ortográficas adyacentes.
+- División del texto en fragmentos de hasta 120 palabras, conservando separadores.
+- Validación palabra a palabra de la salida del modelo antes de aplicarla; solo sustituciones ortográficas seguras.
+- Normalización NFD → NFC a la entrada y a la salida del modelo.
 - Conservación de los separadores y espacios originales en la validación de cambios.
 
-El repositorio incluye un conjunto fijo de evaluación en `evaluation/spanish_spelling.json` y un ejecutor en `scripts/evaluate_corrections.py`.
+El repositorio incluye un conjunto fijo de evaluación de 102 casos en `evaluation/spanish_spelling.json`, ejercitado por los tests de `stemal-core`. El caso `typo_19` («Haber si» → «A ver si») es un rechazo por diseño: el validador no sustituye una palabra por dos.
 
-**Resultado registrado en una ejecución local del modelo Gemma 4 E2B IT UD Q4_K_XL:** 31 de 32 casos exactos (96,9 %) en aproximadamente 19,8 segundos. Es un resultado de ese conjunto, modelo y entorno; no representa una garantía de calidad lingüística general.
+**Resultados medidos en el equipo del usuario (Lenovo LOQ, RTX 4060 Laptop):**
 
-**CI registrado en la rama de empaquetado experimental:** 94 pruebas pasaron en el workflow asociado a PR #11. No debe interpretarse como una nueva ejecución sobre cada rama ni como validación completa de UI Automation en todas las aplicaciones.
+- RAM del residente en reposo: **13,4 MB** de working set (2,1 MB privados); 14,8 MB tras una corrección. La versión Python ocupaba unos 150 MB en reposo.
+- Corrección en caliente: **~314–339 ms** con el modelo cargado.
+- Arranque en frío del sidecar hasta estar listo: **~2,6 s**.
+- Apagado del sidecar tras 10 minutos de inactividad comprobado; el residente sigue en bandeja.
+- Tests: 112 del residente y 37 del núcleo, en verde en Windows y en CI.
+
+Son resultados de ese equipo, modelo y conjunto; no representan una garantía general.
 
 ## 4. Distribución y ramas
 
-- `develop`: rama de integración.
-- `main`: se ha mantenido sin incorporar esta línea de trabajo.
-- `stable/v1.0.0`: snapshot separado que el usuario ha instalado y probado ejecutándolo desde `%LOCALAPPDATA%\\Programs\\Stemal`. Es una rama de trabajo estable, no una publicación oficial ni un tag de Git.
+- `main`: versión vigente, solo Rust.
+- `develop`: rama de integración, alineada con `main`; las ramas nuevas salen de aquí.
+- `feature/migracion-rust`: rama de la migración, conservada como historial.
+- `stable/v1.0.0`: snapshot de la versión Python, conservado como referencia. La versión Python se retiró del repositorio y del equipo del usuario el 27 de diciembre de 2026; queda en el historial de Git y en esta rama.
 - El modelo GGUF se mantiene fuera del repositorio.
+- Instalación: `scripts/install-stemal-rust.ps1` compila en release, descarga la build fijada de llama.cpp verificando su SHA256, instala en `%LOCALAPPDATA%\Programs\Stemal` y registra el inicio con Windows.
+- CI (GitHub Actions, Windows): `cargo test --workspace` en PR y push; build release y artefacto solo en ejecución manual, con retención de 7 días.
 
-### Optimización del paquete Windows
-
-En pruebas manuales locales se comprobó que la aplicación seguía arrancando y realizando correcciones tras retirar determinados componentes Qt y `mtmd.dll`. El ZIP de prueba resultante quedó en 118,70 MB descomprimido y 46,18 MB comprimido.
-
-La compilación automatizada con PyInstaller tuvo un problema distinto: el ejecutable presentó el error Windows `0xc000001d` (`STATUS_ILLEGAL_INSTRUCTION`) en el equipo de prueba. Se investigó la diferencia entre las DLL de `llama-cpp-python` del entorno local y las incluidas en el paquete. Una rama experimental copió también las DLL de `site-packages/bin`, pero el artefacto de CI resultante fue puesto en cuarentena por Microsoft Defender (`Behavior:Win32/DefenseEvasion.A!ml`). No se ha confirmado la causa raíz ni que el aviso sea un falso positivo. **El ejecutable empaquetado no se considera validado para distribución.**
-
-La instalación ejecutada desde Python en el entorno virtual Stable sí fue probada por el usuario y funciona en su equipo. Por ahora es la vía de uso recomendada mientras el empaquetado ejecutable siga sin resolver.
-
-## 5. Discrepancias y decisiones pendientes
-
-Estos puntos deben mantenerse visibles; no se consideran decisiones aprobadas por el mero hecho de estar presentes en el código.
+## 5. Decisiones cerradas y limitaciones conocidas
 
 ### D-01 — Captura mediante portapapeles
 
-- **Requisito documentado:** UI Automation como captura primaria y sin utilizar Ctrl+C ni leer el portapapeles para capturar.
-- **Implementación observada:** si UI Automation no proporciona una selección legible, `windows_text.py` recurre a copiar la selección al portapapeles, con tratamiento especial para terminales y restauración del texto plano anterior.
-- **Estado:** discrepancia pendiente de resolución con el responsable de producto. El permiso posterior para utilizar el portapapeles como fallback de inserción no equivale a autorizarlo como fallback de captura.
+- **Requisito original:** UI Automation como captura primaria, sin Ctrl+C.
+- **Decisión:** el usuario confirmó que la vía de portapapeles era la única que funcionaba en todas sus aplicaciones y autorizó conservarla; en la migración a Rust quedó como vía única y se eliminó UI Automation.
+- **Estado:** cerrada. La restauración conserva solo texto plano; imagen o archivos abortan sin tocarse, y el formato enriquecido se pierde al restaurar.
 
-### D-02 — Persistencia de diagnósticos
+### D-02 — Log de diagnósticos
 
-- **Requisito documentado:** no mantener logs persistentes.
-- **Implementación observada:** `diagnostics.py` escribe `%LOCALAPPDATA%\\Stemal\\diagnostics.log` y rota el archivo al superar 512 KiB. El código indica que solo registra etapas y metadatos, no texto seleccionado ni corregido.
-- **Estado:** discrepancia pendiente de decisión. Debe decidirse si se acepta este diagnóstico técnico limitado o si se elimina para ajustarse al requisito de no persistencia.
+- **Requisito original:** sin logs persistentes.
+- **Decisión:** el usuario autorizó conservar el log de diagnósticos local con rotación por tamaño, sin texto del usuario.
+- **Estado:** cerrada.
 
-### D-03 — Inicio con Windows
+### Limitaciones conocidas
 
-- **Implementación observada:** el ajuste de inicio automático escribe o elimina el valor `Stemal` en la clave Run del usuario actual. El valor predeterminado del código es `true`.
-- **Uso actual del usuario:** se ha preparado un acceso directo en la carpeta Inicio para la instalación Stable. Los dos mecanismos pueden coexistir si el ajuste de la aplicación vuelve a activar la entrada del registro.
-- **Estado:** revisar en el uso real que solo quede un mecanismo activo. No cambiar el comportamiento predeterminado sin decisión expresa.
-
-### D-04 — Compatibilidad de aplicaciones
-
-- **Implementación observada:** UI Automation y el comportamiento del portapapeles dependen de la aplicación de destino.
-- **Estado:** no se declara compatibilidad universal. Conviene registrar las aplicaciones probadas y los fallos reproducibles durante el periodo de uso.
-
-## 6. Pull requests e issue conocidos
-
-Estado observado en GitHub el 3 de diciembre de 2026:
-
-| Elemento | Estado observado | Contenido |
-|---|---|---|
-| PR #9 | Abierta | Panel de ajustes integrado en la bandeja. El usuario ya probó el panel y confirmó que funciona. |
-| PR #10 | Abierta | Optimización del paquete Windows y retirada de binarios probados manualmente. |
-| PR #11 | Abierta | Copia del conjunto adicional de DLL nativas de llama.cpp; artefacto de CI relacionado con la alerta de Defender. |
-| Issue #1 | Abierta | Seguimiento del MVP Windows; parte de su descripción inicial ya no refleja las decisiones y el comportamiento actuales. |
-
-El estado de GitHub puede cambiar después de la fecha de revisión. Véanse las PR y el issue directamente en el repositorio.
-
-## 7. Próximos pasos recomendados
-
-1. Mantener la instalación Python Stable durante un periodo de uso real y recopilar incidencias concretas.
-2. Resolver D-01 y D-02 antes de declarar que la implementación cumple completamente la filosofía de privacidad acordada.
-3. Mantener el empaquetado PyInstaller separado del flujo de uso estable hasta disponer de una compilación reproducible y validada en Windows sin alertas de seguridad pendientes.
-4. Actualizar o cerrar las PR experimentales cuando se decida qué camino de empaquetado conservar.
-5. Revisar la descripción del issue #1 para que represente el alcance actual, o cerrarlo cuando el MVP esté formalmente aceptado.
-
-## 8. Referencias del repositorio
-
-- [Requisitos funcionales v1.0](requirements/v1.0.md)
-- [Código de captura e inserción](../stemal/windows_text.py)
-- [Pipeline de corrección](../stemal/correction.py)
-- [Configuración e inicio con Windows](../stemal/config.py)
-- [Diagnósticos locales](../stemal/diagnostics.py)
-- [Evaluación del modelo](../evaluation/spanish_spelling.json)
-- [Ejecutor de evaluación](../scripts/evaluate_corrections.py)
+- El terminal integrado de VS Code y de JetBrains se trata como editor normal (Ctrl+C/Ctrl+V).
+- En editores que copian la línea entera sin selección, la corrección actúa sobre esa línea; sin selección detectable se muestra un aviso.
+- La clave del sidecar viaja en su línea de comandos, visible para procesos del mismo usuario; decisión consciente documentada en el código.
+- La compatibilidad depende de la aplicación destino; no se declara compatibilidad universal.
+- Pendiente de comprobar en uso real: arranque automático tras reiniciar sesión o el equipo.

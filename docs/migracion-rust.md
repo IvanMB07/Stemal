@@ -1,5 +1,8 @@
 # Migración de Stemal a Rust
 
+> Estado (2026-12-27): migración completada e instalada. Residente en uso diario, 13,4 MB en reposo, PR #14 fusionada a `main` y versión Python retirada. Este documento queda como registro del plan y las decisiones.
+
+
 Estado: propuesta revisada · Repositorio: IvanMB07/Stemal · Base: implementación Python en `main` (~1.373 líneas, 7 módulos, 94 tests, evaluación de 32 casos)
 
 ## 1. Objetivo
