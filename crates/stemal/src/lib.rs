@@ -4,6 +4,7 @@
 //! `sidecar_cfg`) compilan y se prueban en cualquier sistema; todo lo que toca
 //! Win32 vive en `win`, solo para Windows.
 
+pub mod clipboard_formats;
 pub mod config;
 pub mod debug_inferencer;
 pub mod diagnostics;

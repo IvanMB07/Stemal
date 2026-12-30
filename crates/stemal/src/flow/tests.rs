@@ -48,6 +48,7 @@ struct Fake {
     /// (n.º de escritura, texto ajeno que aparece justo antes)
     foreign_before_write: RefCell<Option<(usize, String)>>,
     writes: RefCell<Vec<(String, bool, u64)>>,
+    preserved_writes: RefCell<Vec<Vec<ClipboardFormat>>>,
     clears: Cell<usize>,
     write_calls: Cell<usize>,
     // Aplicación de destino
@@ -94,6 +95,7 @@ impl Fake {
             write_fault: Cell::new(None),
             foreign_before_write: RefCell::new(None),
             writes: RefCell::new(Vec::new()),
+            preserved_writes: RefCell::new(Vec::new()),
             clears: Cell::new(0),
             write_calls: Cell::new(0),
             selection: RefCell::new(selection.map(String::from)),
@@ -261,9 +263,30 @@ impl Desktop for Fake {
             return Err(ClipError::Busy);
         }
         let content = if self.too_large.get() {
-            ClipContent::TooLarge
+            ClipContent::Unpreservable
         } else {
             self.clip.borrow().clone()
+        };
+        Ok(Snapshot {
+            content,
+            seq: self.seq.get(),
+        })
+    }
+    fn clipboard_text_snapshot(&self) -> Result<Snapshot, ClipError> {
+        self.apply_pending();
+        if self.busy_reads.get() > 0 {
+            self.busy_reads.set(self.busy_reads.get() - 1);
+            return Err(ClipError::Busy);
+        }
+        let content = if self.too_large.get() {
+            ClipContent::TooLarge
+        } else {
+            match &*self.clip.borrow() {
+                ClipContent::Text(t) => ClipContent::Text(t.clone()),
+                ClipContent::Preserved { text: Some(t), .. } => ClipContent::Text(t.clone()),
+                ClipContent::Empty => ClipContent::Empty,
+                _ => ClipContent::Other,
+            }
         };
         Ok(Snapshot {
             content,
@@ -318,6 +341,46 @@ impl Desktop for Fake {
             closed: self.seq.get(),
         })
     }
+    fn clipboard_write_preserved(
+        &self,
+        formats: &[ClipboardFormat],
+        expect: &Expect,
+    ) -> Result<Written, ClipError> {
+        self.apply_pending();
+        if !expect.holds(self.seq.get(), &self.clip.borrow()) {
+            return Err(ClipError::Changed);
+        }
+        self.preserved_writes.borrow_mut().push(formats.to_vec());
+        let text = match &*self.clip.borrow() {
+            ClipContent::Preserved { text, .. } => text.clone(),
+            _ => None,
+        };
+        // El contenido restaurado es el conservado; el texto asociado se
+        // recupera del formato de texto si lo hay (como haría Windows).
+        let text = text.or_else(|| {
+            formats.iter().find(|f| f.id == 13).and_then(|f| {
+                let units: Vec<u16> = f
+                    .bytes
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| u16::from_le_bytes(*c))
+                    .take_while(|u| *u != 0)
+                    .collect();
+                String::from_utf16(&units).ok()
+            })
+        });
+        self.set_clip(ClipContent::Preserved {
+            text,
+            formats: formats.to_vec(),
+        });
+        let open = self.seq.get();
+        self.seq.set(open + self.write_jump.get());
+        Ok(Written {
+            open,
+            closed: self.seq.get(),
+        })
+    }
     fn clipboard_clear(&self, expect: &Expect) -> Result<Written, ClipError> {
         self.apply_pending();
         if !expect.holds(self.seq.get(), &self.clip.borrow()) {
@@ -344,6 +407,34 @@ impl Desktop for Fake {
 
 fn text(s: &str) -> ClipContent {
     ClipContent::Text(s.to_string())
+}
+
+/// Imagen conservada (CF_DIBV5) sin texto asociado.
+fn image() -> ClipContent {
+    ClipContent::Preserved {
+        text: None,
+        formats: vec![ClipboardFormat {
+            id: 17,
+            bytes: vec![1, 2, 3, 4],
+        }],
+    }
+}
+
+/// Archivos conservados (CF_HDROP + Preferred DropEffect de cortar).
+fn files() -> ClipContent {
+    ClipContent::Preserved {
+        text: None,
+        formats: vec![
+            ClipboardFormat {
+                id: 15,
+                bytes: vec![5, 6, 7],
+            },
+            ClipboardFormat {
+                id: 0xC010,
+                bytes: 2u32.to_le_bytes().to_vec(),
+            },
+        ],
+    }
 }
 
 fn k(vk: u16, up: bool) -> KeyEvent {
@@ -726,32 +817,78 @@ fn selection_length_limit_matches_python() {
 }
 
 #[test]
-fn non_text_previous_clipboard_aborts_before_any_key_and_is_left_untouched() {
-    // Una imagen o una lista de archivos no se puede restaurar: no se destruye.
-    let d = Fake::new(Some("Hola"), ClipContent::Other);
+fn image_previous_clipboard_is_preserved_and_restored_after_capture() {
+    // El caso de Ivan: una foto copiada no debe impedir corregir el texto
+    // seleccionado, y la foto sigue en el portapapeles al terminar.
+    let d = Fake::new(Some("Holaa"), image());
+    let cap = capture(&d, TARGET, &d.cfg()).unwrap();
+    assert_eq!(cap.text, "Holaa");
+    assert_eq!(*d.clip.borrow(), image(), "la imagen se restaura tal cual");
+    assert_eq!(d.preserved_writes.borrow().len(), 1);
+}
+
+#[test]
+fn mixed_text_and_image_clipboard_is_preserved_whole() {
+    let mixed = ClipContent::Preserved {
+        text: Some("previo".into()),
+        formats: vec![
+            ClipboardFormat {
+                id: 13,
+                bytes: "previo\0"
+                    .encode_utf16()
+                    .flat_map(|u| u.to_le_bytes())
+                    .collect(),
+            },
+            ClipboardFormat {
+                id: 17,
+                bytes: vec![9, 9, 9],
+            },
+        ],
+    };
+    let d = Fake::new(Some("Holaa"), mixed.clone());
+    capture(&d, TARGET, &d.cfg()).unwrap();
+    assert_eq!(*d.clip.borrow(), mixed, "texto e imagen, no solo el texto");
+}
+
+#[test]
+fn unpreservable_content_aborts_before_any_key_and_is_left_untouched() {
+    let d = Fake::new(Some("Hola"), ClipContent::Unpreservable);
     assert_eq!(
         capture(&d, TARGET, &d.cfg()),
         Err(FlowError::ClipboardUnpreservable)
     );
     assert!(d.sent.borrow().is_empty());
-    assert_eq!(*d.clip.borrow(), ClipContent::Other);
+    assert_eq!(*d.clip.borrow(), ClipContent::Unpreservable);
     assert_eq!(d.seq.get(), 1, "ni una escritura");
 }
 
 #[test]
-fn non_text_clipboard_at_paste_time_aborts_without_writing() {
-    let d = Fake::new(Some("Hola"), text("previo"));
+fn image_copied_between_capture_and_paste_is_preserved_and_restored() {
+    let d = Fake::new(Some("Holaa"), text("previo"));
     let cap = captured(&d);
-    *d.clip.borrow_mut() = ClipContent::Other; // el usuario copió una imagen entre medias
+    *d.clip.borrow_mut() = image(); // el usuario copió una imagen entre medias
     d.seq.set(d.seq.get() + 1);
-    let seq = d.seq.get();
+    replace(&d, &cap.text, "Hola", &cap, &d.cfg()).unwrap();
+    assert_eq!(d.pastes(), ["Hola"]);
     assert_eq!(
-        replace(&d, &cap.text, "Hola!", &cap, &d.cfg()),
-        Err(FlowError::ClipboardUnpreservable)
+        *d.clip.borrow(),
+        image(),
+        "la imagen sigue copiada al final"
     );
-    assert_eq!(*d.clip.borrow(), ClipContent::Other);
-    assert_eq!(d.seq.get(), seq);
-    assert!(d.pastes().is_empty());
+}
+
+#[test]
+fn files_previous_clipboard_survives_the_whole_replacement() {
+    let d = Fake::new(Some("Holaa mundo"), files());
+    let cap = captured(&d);
+    assert_eq!(*d.clip.borrow(), files());
+    replace(&d, &cap.text, "Hola mundo", &cap, &d.cfg()).unwrap();
+    assert_eq!(d.pastes(), ["Hola mundo"]);
+    assert_eq!(
+        *d.clip.borrow(),
+        files(),
+        "archivos y efecto de cortar restaurados tras pegar"
+    );
 }
 
 #[test]
