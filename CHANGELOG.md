@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Clipboard preservation: image, files and rich text copied before a
+  correction are restored as-is (global-memory formats, 128 MiB cap) instead
+  of aborting the correction.
 - Documentation updated to the Rust architecture.
 
 ## 2026-12-27 — Migración a Rust

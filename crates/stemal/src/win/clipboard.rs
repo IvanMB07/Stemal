@@ -1,27 +1,34 @@
-//! Portapapeles de Windows: apertura con reintentos acotados, lectura/escritura
-//! de `CF_UNICODETEXT`, comprobación de la secuencia esperada **con el
-//! portapapeles abierto** y exclusión de las escrituras temporales del
-//! historial (Win+V) y de la nube.
+//! Portapapeles de Windows: apertura con reintentos acotados, lectura de
+//! texto, conservación de los formatos con memoria global (imagen, archivos,
+//! HTML, RTF...) para restaurarlos tal cual, comprobación de la secuencia
+//! esperada **con el portapapeles abierto** y exclusión de las escrituras
+//! temporales del historial (Win+V) y de la nube.
 
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
 use windows::Win32::System::DataExchange::{
-    CloseClipboard, CountClipboardFormats, EmptyClipboard, GetClipboardData,
-    GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
+    CloseClipboard, CountClipboardFormats, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
+    GetClipboardFormatNameW, GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
     RegisterClipboardFormatW, SetClipboardData,
 };
 use windows::Win32::System::Memory::{
     GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
 };
 
-use super::util::wide;
-use crate::flow::{ClipContent, ClipError, Expect, Snapshot, Written};
+use super::util::{from_wide, wide};
+use crate::clipboard_formats::{self, FormatInfo};
+use crate::flow::{ClipContent, ClipError, ClipboardFormat, Expect, Snapshot, Written};
 
-const CF_UNICODETEXT: u32 = 13;
+const CF_UNICODETEXT: u32 = clipboard_formats::CF_UNICODETEXT;
 const OPEN_ATTEMPTS: u32 = 10;
 const OPEN_RETRY_MS: u64 = 15;
-/// Techo de lectura: 16 Mi unidades UTF-16 (32 MiB). Más allá es `TooLarge`.
+/// Techo de la lectura ligera de texto: 16 Mi unidades UTF-16 (32 MiB).
+/// Más allá es `TooLarge`.
 const MAX_UNITS: usize = 16 * 1024 * 1024;
+/// Techo total de lo conservado para restaurar. Una captura 4K en DIB ronda
+/// los 33 MiB; más allá de 128 MiB se aborta antes que disparar la RAM del
+/// residente, que en reposo debe seguir siendo mínima.
+const MAX_PRESERVED_BYTES: usize = 128 * 1024 * 1024;
 /// Intentos de obtener contenido y secuencia coherentes.
 const SNAPSHOT_ATTEMPTS: u32 = 3;
 
@@ -59,8 +66,8 @@ impl Drop for Open {
     }
 }
 
-/// Lee el contenido. **Requiere el portapapeles abierto** (`_open`).
-fn read_open(_open: &Open) -> Result<ClipContent, ClipError> {
+/// Lee solo el texto. **Requiere el portapapeles abierto** (`_open`).
+fn read_text_open(_open: &Open) -> Result<ClipContent, ClipError> {
     // SAFETY: portapapeles abierto durante todo el bloque (garantizado por `_open`).
     unsafe {
         if IsClipboardFormatAvailable(CF_UNICODETEXT).is_err() {
@@ -96,13 +103,123 @@ fn read_open(_open: &Open) -> Result<ClipContent, ClipError> {
     }
 }
 
+/// Formatos presentes, con nombre para los registrados.
+/// **Requiere el portapapeles abierto** (`_open`).
+fn enumerate_formats(_open: &Open) -> Vec<FormatInfo> {
+    let mut formats = Vec::new();
+    let mut current = 0u32;
+    loop {
+        // SAFETY: portapapeles abierto; 0 empieza la enumeración y cada
+        // formato devuelto pide el siguiente. 0 también la termina.
+        current = unsafe { EnumClipboardFormats(current) };
+        if current == 0 {
+            break;
+        }
+        let name = if current >= 0xC000 {
+            let mut buf = [0u16; 256];
+            // SAFETY: búfer propio; devuelve las unidades copiadas sin el NUL.
+            let n = unsafe { GetClipboardFormatNameW(current, &mut buf) };
+            (n > 0).then(|| from_wide(&buf[..n as usize]))
+        } else {
+            None
+        };
+        formats.push(FormatInfo { id: current, name });
+    }
+    formats
+}
+
+/// Copia los bytes de memoria global de un formato. `None` si la aplicación
+/// de origen no entrega los datos o el manejador no es memoria global.
+/// **Requiere el portapapeles abierto** (`_open`).
+fn read_global_bytes(_open: &Open, format: u32, max_bytes: usize) -> Option<Vec<u8>> {
+    // SAFETY: portapapeles abierto durante todo el bloque. El manejador
+    // pertenece al sistema: solo se lee, nunca se libera.
+    unsafe {
+        let handle = GetClipboardData(format).ok()?;
+        let hglobal = HGLOBAL(handle.0);
+        let size = GlobalSize(hglobal);
+        if size == 0 || size > max_bytes {
+            return None;
+        }
+        let ptr = GlobalLock(hglobal) as *const u8;
+        if ptr.is_null() {
+            return None;
+        }
+        let bytes = std::slice::from_raw_parts(ptr, size).to_vec();
+        let _ = GlobalUnlock(hglobal);
+        Some(bytes)
+    }
+}
+
+/// Lee el contenido conservable: copia los formatos con memoria global según
+/// el plan de `clipboard_formats`. **Requiere el portapapeles abierto**.
+fn read_preserved_open(open: &Open) -> Result<ClipContent, ClipError> {
+    let formats = enumerate_formats(open);
+    if formats.is_empty() {
+        return Ok(ClipContent::Empty);
+    }
+    let plan = clipboard_formats::plan(&formats);
+    if plan.abort {
+        return Ok(ClipContent::Unpreservable);
+    }
+
+    let mut copied: Vec<ClipboardFormat> = Vec::new();
+    let mut copied_primary = false;
+    let mut total = 0usize;
+    for planned in &plan.copy {
+        let remaining = MAX_PRESERVED_BYTES.saturating_sub(total);
+        match read_global_bytes(open, planned.id, remaining) {
+            Some(bytes) => {
+                total += bytes.len();
+                copied_primary |= planned.primary;
+                copied.push(ClipboardFormat {
+                    id: planned.id,
+                    bytes,
+                });
+            }
+            None => {
+                // Un formato principal enorme puede omitirse si queda otro
+                // principal (p. ej. el DIB de una imagen que también trae
+                // PNG); el resto de esenciales aborta la conservación.
+                let another_primary = plan.copy.iter().any(|f| f.primary && f.id != planned.id);
+                if planned.essential && !(planned.primary && another_primary) {
+                    return Ok(ClipContent::Unpreservable);
+                }
+            }
+        }
+    }
+    if copied.is_empty() || !copied_primary {
+        return Ok(ClipContent::Unpreservable);
+    }
+
+    // Texto plano asociado, si lo hay y cabe en la lectura ligera. Un texto
+    // inválido o enorme no impide conservar los bytes tal cual.
+    let text = match read_text_open(open) {
+        Ok(ClipContent::Text(text)) => Some(text),
+        _ => None,
+    };
+    // Solo texto: se restaura por la vía de texto de siempre.
+    if copied.len() == 1 && copied[0].id == CF_UNICODETEXT {
+        if let Some(text) = text {
+            return Ok(ClipContent::Text(text));
+        }
+    }
+    Ok(ClipContent::Preserved {
+        text,
+        formats: copied,
+    })
+}
+
 /// Contenido y secuencia coherentes: la secuencia se lee antes de abrir y con
 /// el portapapeles abierto tras leer; si difieren se repite.
-pub fn snapshot(owner: HWND) -> Result<Snapshot, ClipError> {
+fn snapshot_with(
+    owner: HWND,
+    read: fn(&Open) -> Result<ClipContent, ClipError>,
+) -> Result<Snapshot, ClipError> {
     for _ in 0..SNAPSHOT_ATTEMPTS {
         let before = sequence();
         let open = Open::new(owner)?;
-        let content = read_open(&open)?;
+        let content = read(&open)?;
         let after = sequence();
         drop(open);
         if before == after {
@@ -113,6 +230,16 @@ pub fn snapshot(owner: HWND) -> Result<Snapshot, ClipError> {
         }
     }
     Err(ClipError::Changed)
+}
+
+/// Contenido conservable (imagen, archivos, texto...) y su secuencia.
+pub fn snapshot(owner: HWND) -> Result<Snapshot, ClipError> {
+    snapshot_with(owner, read_preserved_open)
+}
+
+/// Solo el texto y su secuencia, sin copiar imagen ni archivos.
+pub fn text_snapshot(owner: HWND) -> Result<Snapshot, ClipError> {
+    snapshot_with(owner, read_text_open)
 }
 
 /// Identificadores de los tres formatos de exclusión. `RegisterClipboardFormatW`
@@ -209,7 +336,7 @@ impl Drop for Pending {
 fn check_expect(open: &Open, expect: &Expect) -> Result<(), ClipError> {
     let seq = sequence();
     let content = if expect.needs_content() {
-        read_open(open)?
+        read_text_open(open)?
     } else {
         ClipContent::Empty
     };
@@ -218,6 +345,31 @@ fn check_expect(open: &Open, expect: &Expect) -> Result<(), ClipError> {
     } else {
         Err(ClipError::Changed)
     }
+}
+
+/// Entrega los bloques ya reservados: comprueba `expect` con el portapapeles
+/// abierto y antes de vaciarlo; si algo falla tras vaciar, el portapapeles
+/// queda vacío (nunca a medias).
+fn write_pending(owner: HWND, mut pending: Pending, expect: &Expect) -> Result<Written, ClipError> {
+    let open = Open::new(owner)?;
+    check_expect(&open, expect)?;
+    // SAFETY: portapapeles abierto.
+    unsafe { EmptyClipboard() }.map_err(|e| ClipError::Failed(format!("EmptyClipboard: {e}")))?;
+    if let Err(e) = pending.deliver(&open) {
+        // SAFETY: portapapeles abierto; se deja vacío.
+        unsafe {
+            let _ = EmptyClipboard();
+        }
+        drop(open);
+        crate::diagnostics::log_event("CLIPBOARD_WRITE_FAILED", Some(&format!("{e:?}")));
+        return Err(ClipError::Dirty(sequence()));
+    }
+    let seq_open = sequence();
+    drop(open);
+    Ok(Written {
+        open: seq_open,
+        closed: sequence(),
+    })
 }
 
 /// Escribe `text`. Con `transient` añade, **antes** del texto, los tres
@@ -246,25 +398,26 @@ pub fn write_text(
     pending.push(CF_UNICODETEXT, &utf16)?;
     drop(utf16);
 
-    let open = Open::new(owner)?;
-    check_expect(&open, expect)?;
-    // SAFETY: portapapeles abierto.
-    unsafe { EmptyClipboard() }.map_err(|e| ClipError::Failed(format!("EmptyClipboard: {e}")))?;
-    if let Err(e) = pending.deliver(&open) {
-        // SAFETY: portapapeles abierto; se deja vacío.
-        unsafe {
-            let _ = EmptyClipboard();
-        }
-        drop(open);
-        crate::diagnostics::log_event("CLIPBOARD_WRITE_FAILED", Some(&format!("{e:?}")));
-        return Err(ClipError::Dirty(sequence()));
+    write_pending(owner, pending, expect)
+}
+
+/// Restaura los formatos conservados tal cual. No es transitorio: es el
+/// contenido del usuario, con sus exclusiones si las traía.
+pub fn write_preserved(
+    owner: HWND,
+    formats: &[ClipboardFormat],
+    expect: &Expect,
+) -> Result<Written, ClipError> {
+    // Las exclusiones de historial/nube van primero, como en `write_text`,
+    // para que el contenido restaurado nunca quede expuesto sin ellas.
+    let exclusions = exclusion_formats().unwrap_or([0; 3]);
+    let mut ordered: Vec<&ClipboardFormat> = formats.iter().collect();
+    ordered.sort_by_key(|f| !exclusions.contains(&f.id));
+    let mut pending = Pending::new();
+    for format in ordered {
+        pending.push(format.id, &format.bytes)?;
     }
-    let seq_open = sequence();
-    drop(open);
-    Ok(Written {
-        open: seq_open,
-        closed: sequence(),
-    })
+    write_pending(owner, pending, expect)
 }
 
 /// Vacía el portapapeles (sin formatos de exclusión: vacío no entra en el historial).
