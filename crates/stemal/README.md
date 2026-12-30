@@ -33,7 +33,7 @@ mensajes). `build.rs` incrusta el icono como recurso del ejecutable.
 
 ```powershell
 cargo build --release -p stemal   # target\release\stemal.exe
-cargo test -p stemal              # 112 tests
+cargo test -p stemal              # 125 tests
 ```
 
 Instalación completa (sidecar verificado, arranque con Windows):
@@ -41,8 +41,11 @@ Instalación completa (sidecar verificado, arranque con Windows):
 
 ## Decisiones
 
-- Portapapeles como vía única de captura e inserción; imagen o archivos en el
-  portapapeles abortan sin tocar nada; la restauración conserva solo texto.
+- Portapapeles como vía única de captura e inserción. El contenido anterior
+  (texto, imagen, archivos, HTML, RTF...) se conserva copiando sus formatos
+  con memoria global y se restaura tal cual, con un techo de 128 MiB; solo
+  aborta sin tocar nada ante formatos especiales no conservables sin riesgo
+  (p. ej. archivos virtuales) o contenidos demasiado grandes.
 - Terminales con Ctrl+Shift+C/V y Shift+Insert en PuTTY; el terminal integrado
   de VS Code/JetBrains se trata como editor.
 - Sidecar lanzado al pulsar el atajo, apagado tras 10 minutos de inactividad,

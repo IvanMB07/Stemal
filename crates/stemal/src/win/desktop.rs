@@ -22,8 +22,8 @@ use super::clipboard;
 use super::util::{from_wide, hwnd_to_isize, isize_to_hwnd, OwnedHandle};
 use crate::diagnostics;
 use crate::flow::{
-    is_extended_key, ClipError, Desktop, Expect, KeyEvent, Snapshot, Uipi, WindowId, WindowInfo,
-    Written,
+    is_extended_key, ClipError, ClipboardFormat, Desktop, Expect, KeyEvent, Snapshot, Uipi,
+    WindowId, WindowInfo, Written,
 };
 
 pub struct WinDesktop {
@@ -199,6 +199,10 @@ impl Desktop for WinDesktop {
         clipboard::snapshot(self.owner)
     }
 
+    fn clipboard_text_snapshot(&self) -> Result<Snapshot, ClipError> {
+        clipboard::text_snapshot(self.owner)
+    }
+
     fn clipboard_write_text(
         &self,
         text: &str,
@@ -206,6 +210,14 @@ impl Desktop for WinDesktop {
         transient: bool,
     ) -> Result<Written, ClipError> {
         clipboard::write_text(self.owner, text, expect, transient)
+    }
+
+    fn clipboard_write_preserved(
+        &self,
+        formats: &[ClipboardFormat],
+        expect: &Expect,
+    ) -> Result<Written, ClipError> {
+        clipboard::write_preserved(self.owner, formats, expect)
     }
 
     fn clipboard_clear(&self, expect: &Expect) -> Result<Written, ClipError> {

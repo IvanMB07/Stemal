@@ -80,15 +80,46 @@ pub struct WindowInfo {
     pub uipi: Uipi,
 }
 
+/// Un formato del portapapeles respaldado por memoria global, copiado tal
+/// cual para poder restaurarlo después (imagen, archivos, HTML, RTF...).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClipboardFormat {
+    pub id: u32,
+    pub bytes: Vec<u8>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ClipContent {
     Empty,
     Text(String),
-    /// Hay datos, pero ninguno es texto (imagen, archivos...): no se pueden restaurar.
+    /// Contenido completo conservable: los formatos con memoria global que
+    /// hay que restaurar tal cual. `text` es el texto plano si lo había
+    /// (para comparar con la selección en terminales).
+    Preserved {
+        text: Option<String>,
+        formats: Vec<ClipboardFormat>,
+    },
+    /// Hay datos, pero ninguno es texto. Solo lo devuelve la lectura ligera
+    /// de texto; la lectura de conservación devuelve `Preserved` o
+    /// `Unpreservable`.
     Other,
-    /// Hay texto, pero demasiado grande para leerlo y restaurarlo: no se
-    /// puede preservar, así que no se empieza el flujo.
+    /// Hay texto, pero demasiado grande para la lectura ligera de texto.
     TooLarge,
+    /// El contenido no se puede conservar sin riesgo (formato especial sin
+    /// memoria global, datos no entregados o demasiado grande): no se
+    /// empieza el flujo y no se toca nada.
+    Unpreservable,
+}
+
+impl ClipContent {
+    /// Texto plano del contenido, si lo hay.
+    pub fn text(&self) -> Option<&str> {
+        match self {
+            ClipContent::Text(text) => Some(text),
+            ClipContent::Preserved { text, .. } => text.as_deref(),
+            _ => None,
+        }
+    }
 }
 
 /// Margen que se tolera por encima del último valor de secuencia observado
@@ -171,8 +202,14 @@ pub trait Desktop {
     /// Inyecta los eventos en **una sola** llamada; devuelve cuántos se enviaron.
     fn send_keys(&self, events: &[KeyEvent]) -> usize;
     fn clipboard_sequence(&self) -> u32;
-    /// Contenido + secuencia coherentes (la secuencia no cambia durante la lectura).
+    /// Contenido conservable + secuencia coherentes (la secuencia no cambia
+    /// durante la lectura). Copia los formatos con memoria global: es la
+    /// lectura que se hace antes de tocar el portapapeles.
     fn clipboard_snapshot(&self) -> Result<Snapshot, ClipError>;
+    /// Solo el texto + secuencia, sin copiar imagen ni archivos. Para sondear
+    /// la copia de la selección y comprobar que el portapapeles sigue siendo
+    /// el nuestro antes de pegar.
+    fn clipboard_text_snapshot(&self) -> Result<Snapshot, ClipError>;
     /// Escribe texto. Comprueba `expect` con el portapapeles ya abierto y
     /// antes de vaciarlo (`ClipError::Changed` si no se cumple). Con
     /// `transient` el contenido se excluye del historial Win+V y de la nube;
@@ -182,6 +219,13 @@ pub trait Desktop {
         text: &str,
         expect: &Expect,
         transient: bool,
+    ) -> Result<Written, ClipError>;
+    /// Restaura los formatos conservados tal cual, con la misma comprobación
+    /// de `expect`. No es transitorio: es el contenido del usuario.
+    fn clipboard_write_preserved(
+        &self,
+        formats: &[ClipboardFormat],
+        expect: &Expect,
     ) -> Result<Written, ClipError>;
     /// Vacía el portapapeles con la misma comprobación.
     fn clipboard_clear(&self, expect: &Expect) -> Result<Written, ClipError>;
@@ -308,7 +352,7 @@ impl fmt::Display for FlowError {
                 "Otra aplicación ha usado el portapapeles durante la corrección; no se ha pegado nada."
             }
             FlowError::ClipboardUnpreservable => {
-                "El portapapeles contiene algo que Stemal no puede conservar (una imagen, archivos un texto demasiado grande). No se ha tocado nada: copia o vacía el portapapeles y vuelve a intentarlo."
+                "El portapapeles contiene algo que Stemal no puede conservar sin riesgo (un formato especial o un contenido demasiado grande). No se ha tocado nada: copia o vacía el portapapeles y vuelve a intentarlo."
             }
             FlowError::Clipboard(_) => "No se ha podido acceder al portapapeles de Windows.",
             FlowError::CopyNotInjected => "Windows no ha podido enviar el atajo de copia.",
@@ -597,10 +641,11 @@ fn prepare_keys<D: Desktop>(
 fn restore_clipboard<D: Desktop>(d: &D, previous: &ClipContent, expect: &Expect) {
     let result = match previous {
         ClipContent::Text(text) => d.clipboard_write_text(text, expect, false),
+        ClipContent::Preserved { formats, .. } => d.clipboard_write_preserved(formats, expect),
         ClipContent::Empty => d.clipboard_clear(expect),
         // No se llega aquí: se aborta antes de empezar (nunca se destruye un
         // contenido que no se puede restaurar).
-        ClipContent::Other | ClipContent::TooLarge => return,
+        ClipContent::Other | ClipContent::TooLarge | ClipContent::Unpreservable => return,
     };
     match result {
         Ok(_) => {}
@@ -641,10 +686,10 @@ fn poll_copy<D: Desktop>(
             if let Ok(Snapshot {
                 content: ClipContent::Text(text),
                 seq,
-            }) = d.clipboard_snapshot()
+            }) = d.clipboard_text_snapshot()
             {
                 last_seq = seq;
-                let same_as_before = matches!(previous, ClipContent::Text(p) if *p == text);
+                let same_as_before = previous.text() == Some(text.as_str());
                 // En terminales se exige contenido distinto del anterior (como el Python).
                 if !text.is_empty() && !(terminal && same_as_before) {
                     return Polled::Copied { text, seq };
@@ -673,7 +718,7 @@ fn copy_selection<D: Desktop>(
         content: previous,
         seq: seq0,
     } = d.clipboard_snapshot().map_err(clip_err)?;
-    if matches!(previous, ClipContent::TooLarge | ClipContent::Other) {
+    if matches!(previous, ClipContent::Unpreservable) {
         return Err(FlowError::ClipboardUnpreservable);
     }
 
@@ -784,7 +829,7 @@ fn paste<D: Desktop>(
         content: previous,
         seq,
     } = d.clipboard_snapshot().map_err(clip_err)?;
-    if matches!(previous, ClipContent::TooLarge | ClipContent::Other) {
+    if matches!(previous, ClipContent::Unpreservable) {
         return Err(FlowError::ClipboardUnpreservable);
     }
     // La escritura comprueba, con el portapapeles abierto y antes de vaciarlo,
@@ -813,7 +858,7 @@ fn paste<D: Desktop>(
         // Esperar a soltar teclas y re-verificar justo antes de enviar el pegado.
         let (info, release) = prepare_keys(d, captured.window, captured.pid, cfg)?;
         // ¿Sigue siendo nuestro el portapapeles? (secuencia en nuestro rango y mismo texto)
-        match d.clipboard_snapshot() {
+        match d.clipboard_text_snapshot() {
             Ok(snap) if ours.holds(snap.seq, &snap.content) => {}
             Ok(_) => return Err(FlowError::ClipboardChanged),
             Err(e) => return Err(clip_err(e)),

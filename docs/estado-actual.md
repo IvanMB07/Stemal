@@ -26,8 +26,8 @@ La inspección del código de `main` confirma:
 
 - Residente Win32 nativo en Rust (`crates/stemal`), sin runtime de Python ni Qt.
 - Atajo global registrado mediante la API de Windows (`RegisterHotKey`), configurable desde el menú de bandeja.
-- Captura e inserción mediante portapapeles como vía única: copia la selección, corrige, pega el resultado y restaura el texto plano anterior. Es la vía que funciona en las aplicaciones de uso real (navegador, WhatsApp); la captura por UI Automation de la versión Python se retiró en la migración.
-- Si el portapapeles contiene una imagen o archivos, la corrección se aborta antes de enviar ninguna tecla y no se toca nada.
+- Captura e inserción mediante portapapeles como vía única: copia la selección, corrige, pega el resultado y restaura el contenido anterior. Es la vía que funciona en las aplicaciones de uso real (navegador, WhatsApp); la captura por UI Automation de la versión Python se retiró en la migración.
+- Si el portapapeles contiene una imagen, archivos o texto enriquecido, sus formatos con memoria global se copian antes de corregir (techo de 128 MiB) y se restauran tal cual; solo se aborta sin tocar nada ante formatos especiales no conservables sin riesgo (p. ej. archivos virtuales) o contenidos demasiado grandes.
 - Tratamiento especial para terminales (Ctrl+Shift+C/V; Shift+Insert en PuTTY) y rechazo de destinos del propio proceso o elevados (UIPI).
 - Inferencia en un sidecar `llama-server` separado (build Vulkan fijada y verificada por SHA256 en la instalación), con GPU dedicada elegida por nombre, `enable_thinking=false`, puerto efímero en 127.0.0.1 y clave aleatoria por lanzamiento.
 - El sidecar arranca en la primera corrección y se apaga tras 10 minutos de inactividad; el residente permanece en bandeja.
@@ -74,7 +74,7 @@ Son resultados de ese equipo, modelo y conjunto; no representan una garantía ge
 
 - **Requisito original:** UI Automation como captura primaria, sin Ctrl+C.
 - **Decisión:** el usuario confirmó que la vía de portapapeles era la única que funcionaba en todas sus aplicaciones y autorizó conservarla; en la migración a Rust quedó como vía única y se eliminó UI Automation.
-- **Estado:** cerrada. La restauración conserva solo texto plano; imagen o archivos abortan sin tocarse, y el formato enriquecido se pierde al restaurar.
+- **Estado:** cerrada. La restauración conserva los formatos con memoria global (texto, imagen, archivos, HTML, RTF) hasta 128 MiB; los formatos especiales sin memoria global se omiten como auxiliares o abortan sin tocarse si son el contenido principal.
 
 ### D-02 — Log de diagnósticos
 
